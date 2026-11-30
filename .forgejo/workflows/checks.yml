@@ -145,3 +145,58 @@ jobs:
           else
             echo "::warning::scripts/api-lock.sh not implemented yet; skipping"
           fi
+
+  # The browser tests again, in Safari, WebKit and Chrome on the GPU, on a macOS runner: a Tart VM
+  # on the host, made for one job and then thrown away. Skipped where no runner serves the
+  # deployment (its MACOS_RUNNER setting).
+  macos:
+    needs: tested
+    if: vars.MACOS_RUNNER == 'on' && needs.tested.outputs.passed != 'true'
+    runs-on: macos
+    env:
+      TOKEN: ${{ secrets.DEPS_READ_TOKEN }}
+      GH_OWNERS: ${{ vars.DEPS_GITHUB_OWNERS }}
+      DEPS_REPOSITORIES: ${{ vars.DEPS_REPOSITORIES }}
+      GUILD_BROWSERS: safari webkit chromium
+    steps:
+      - name: Check out
+        run: |
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          auth="Authorization: Basic $(printf 'ci-reader:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git config --global "http.${FORGE_URL}/.extraHeader" "$auth"
+          # Dependencies keep their GitHub URLs; fetch this project's from the forge.
+          [ -n "$DEPS_REPOSITORIES" ] || { echo "::error::The DEPS_REPOSITORIES variable is not set; run the kit's bootstrap"; exit 1; }
+          for owner in $GH_OWNERS; do
+            for repo in $DEPS_REPOSITORIES; do
+              git config --global --add "url.${FORGE_URL}/${GITHUB_REPOSITORY_OWNER}/${repo}.insteadOf" \
+                "https://github.com/${owner}/${repo}"
+            done
+          done
+          git init -q .
+          git remote add origin "${FORGE_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+${GITHUB_REF}:refs/ci/head" '+refs/heads/main:refs/remotes/origin/main'
+          git checkout -q --detach "$GITHUB_SHA"
+          git log -1 --format='Checked out %H: %s'
+
+      - name: Build
+        run: lake build
+
+      # Lasm and browser tests run where an npm project pins them: the test
+      # subproject (test/package-lock.json) or an application's app/
+      # (app/package-lock.json). Its packages may come from Lake's (file:
+      # paths into .lake/packages), so this runs after the build.
+      - name: Install Lasm
+        run: |
+          found=
+          for d in test app; do
+            if [ -f "$d/package-lock.json" ]; then
+              (cd "$d" && npm ci --no-fund --no-audit)
+              found=1
+            fi
+          done
+          [ -n "$found" ] || echo "No test/ or app/ package-lock.json; Lasm tests are skipped."
+
+      - name: Browser tests
+        run: |
+          export INKPROOF_REQUIRE_LASM=1
+          lake test
