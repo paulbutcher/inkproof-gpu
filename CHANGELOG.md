@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.26.2]
+
+- A frame's wire bytes are written into a byte array rather than a list of bytes, cutting the memory of a frame of 150 series of 1920 envelope columns under Lasm from over 2 GB to about 1 GB.
+
 ## [0.26.1]
 
 - `DESIGN.md` records why `layerRuns` and `layerKeys` stay rather than using core's list functions.
