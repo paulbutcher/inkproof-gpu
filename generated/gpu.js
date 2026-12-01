@@ -85,9 +85,28 @@ export function releaseState(gl, s) {
   s.current = null;
 }
 
+function describeFailure(gl, index, name, e) {
+  const codes = [];
+  let lost = "unknown";
+  try {
+    for (let i = 0; i < 8; i++) {
+      const c = gl.getError();
+      if (c === gl.NO_ERROR) break;
+      codes.push(c);
+    }
+    lost = gl.isContextLost();
+  } catch (_) {}
+  const reason = e && e.message ? e.message : String(e);
+  return new Error(`command ${index} (${name}) failed: ${reason || "no reason given"}; gl errors: [${codes.join(", ")}]; context lost: ${lost}`, { cause: e });
+}
+
 export function run(gl, s, bytes) {
-  for (const { op, args: a } of decode(bytes)) {
-    switch (op) {
+  const cmds = decode(bytes);
+  let index = 0;
+  try {
+    for (; index < cmds.length; index++) {
+      const { op, args: a } = cmds[index];
+      switch (op) {
     case 0: {
       s.buffers.set(a[0], gl.createBuffer());
       break;
@@ -143,6 +162,9 @@ export function run(gl, s, bytes) {
       else { gl.disable(gl.SCISSOR_TEST); }
       break;
     }
+      }
     }
+  } catch (e) {
+    throw describeFailure(gl, index, cmds[index].name, e);
   }
 }
