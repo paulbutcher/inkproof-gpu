@@ -48,7 +48,7 @@ theorem retainedFrame_bytes (tess : Scene.Command → List UInt32) (r : Retained
       ⟨(encode (head ++ (retainedOps tess r.cache key layers held extra).map Op.toCmd)).toArray⟩ := by
   have hlen := retainedSetup_length tess r.cache layers held extra
   unfold retainedFrame retainedOps
-  simp only []
+  simp only [Piece.joinWith_eq]
   generalize retainedSetup tess r.cache layers held extra = s at hlen ⊢
   have hz := zip_split (layers.map key.tile) extra s.2.2 (by simpa using hlen)
   have hpieces : (layers.zip (s.2.2.take layers.length)).map (fun p => (streamFor r key p.1 p.2).piece) =

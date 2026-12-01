@@ -254,13 +254,13 @@ def exactWidth (px : Array Nat) : Bool :=
     let cols := (List.range 40).map fun c => (List.range 8).foldl (fun a r => a + ink (11 + c) (y - 4 + r)) 0
     cols.all (· ≤ width + 3) && cols.getD 20 0 + 3 ≥ width
 
-/-- Builds `Browser.lean` for the browser and runs it in headless Chromium, where the stack is far shallower than under node. -/
-def encodesInBrowser (dir : System.FilePath) : IO Bool := do
+/-- Builds `file` for the browser and runs it in headless Chromium, where the stack is far shallower than under node and WebAssembly memory is limited. -/
+def encodesInBrowser (dir : System.FilePath) (file : String) : IO Bool := do
   let out := dir / "browser"
   if ← out.pathExists then IO.FS.removeDirAll out
   let build ← IO.Process.output
     { cmd := "node_modules/.bin/lasm"
-      args := #["build", "Browser.lean", "--target", "browser", "--dev", "--output", out.toString]
+      args := #["build", file, "--target", "browser", "--dev", "--output", out.toString]
       env := #[("LASM_EDITOR", some "0")] }
   if build.exitCode != 0 then
     IO.eprint build.stderr
@@ -337,8 +337,10 @@ def main : IO UInt32 := do
     if !exactWidth px then
       return ← fail "an opaque stroke is as wide as twice its half width, ends included"
   | none => return ← fail "opaque strokes rendered in headless Chromium"
-  if !(← encodesInBrowser dir) then
+  if !(← encodesInBrowser dir "Browser.lean") then
     return ← fail "a frame of 40000 commands under Lasm in headless Chromium"
+  if !(← encodesInBrowser dir "BrowserSeries.lean") then
+    return ← fail "the first frame of 600 series of 1840 columns under Lasm in headless Chromium"
   for (name, text) in [("gpu.js", js), ("vertex.glsl", vertexShader.glsl),
       ("fragment.glsl", fragmentShader.glsl)] do
     if (← IO.FS.readFile s!"../generated/{name}") != text then

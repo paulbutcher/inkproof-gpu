@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.27.0]
+
+- A command's vertex words are held as `Words`, four bytes a word, in `Layer`, `Tile`, `Entry` and `Op.upload`, and a frame is written onto one array by `Piece.joinWith`, so the first frame of 600 series of 1840 envelope columns fits a browser's WebAssembly memory (`Layer.words`, `Entry.words`, `Tile.words` and `Op.upload` change type).
+
 ## [0.26.2]
 
 - A frame's wire bytes are written into a byte array rather than a list of bytes, cutting the memory of a frame of 150 series of 1920 envelope columns under Lasm from over 2 GB to about 1 GB.

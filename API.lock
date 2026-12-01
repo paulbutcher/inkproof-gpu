@@ -21,13 +21,13 @@ def Inkproof.Gpu.DisplayList.concat : List Inkproof.Scene.DisplayList → Inkpro
 theorem Inkproof.Gpu.DisplayList.concat_toList : ∀ (ls : List Inkproof.Scene.DisplayList), (Inkproof.Gpu.DisplayList.concat ls).toList = List.flatMap Array.toList ls
 structure Inkproof.Gpu.Draw : Type
 field Inkproof.Gpu.Draw.count : Inkproof.Gpu.Draw → Nat
-constructor Inkproof.Gpu.Draw.mk : List UInt32 → Nat → Inkproof.Gpu.State → Inkproof.Gpu.Draw
+constructor Inkproof.Gpu.Draw.mk : Inkproof.Gpu.Words → Nat → Inkproof.Gpu.State → Inkproof.Gpu.Draw
 field Inkproof.Gpu.Draw.state : Inkproof.Gpu.Draw → Inkproof.Gpu.State
-field Inkproof.Gpu.Draw.words : Inkproof.Gpu.Draw → List UInt32
+field Inkproof.Gpu.Draw.words : Inkproof.Gpu.Draw → Inkproof.Gpu.Words
 structure Inkproof.Gpu.Entry : Type
 field Inkproof.Gpu.Entry.base : Inkproof.Gpu.Entry → Nat
-constructor Inkproof.Gpu.Entry.mk : List (List UInt32) → Nat → Inkproof.Gpu.Entry
-field Inkproof.Gpu.Entry.words : Inkproof.Gpu.Entry → List (List UInt32)
+constructor Inkproof.Gpu.Entry.mk : List Inkproof.Gpu.Words → Nat → Inkproof.Gpu.Entry
+field Inkproof.Gpu.Entry.words : Inkproof.Gpu.Entry → List Inkproof.Gpu.Words
 inductive Inkproof.Gpu.FieldTy : Type
 def Inkproof.Gpu.FieldTy.jsRead : Inkproof.Gpu.FieldTy → String
 theorem Inkproof.Gpu.FieldTy.jsRead_u32 : Inkproof.Gpu.FieldTy.u32.jsRead = "r.u32()"
@@ -37,12 +37,12 @@ theorem Inkproof.Gpu.FieldTy.ofNat_ctorIdx : ∀ (x : Inkproof.Gpu.FieldTy), Ink
 constructor Inkproof.Gpu.FieldTy.u32 : Inkproof.Gpu.FieldTy
 constructor Inkproof.Gpu.FieldTy.words : Inkproof.Gpu.FieldTy
 structure Inkproof.Gpu.Gpu : Type
-field Inkproof.Gpu.Gpu.buffers : Inkproof.Gpu.Gpu → Nat → Option (List UInt32)
+field Inkproof.Gpu.Gpu.buffers : Inkproof.Gpu.Gpu → Nat → Option Inkproof.Gpu.Words
 def Inkproof.Gpu.Gpu.empty : Inkproof.Gpu.Gpu
 field Inkproof.Gpu.Gpu.log : Inkproof.Gpu.Gpu → List Inkproof.Gpu.Draw
-constructor Inkproof.Gpu.Gpu.mk : (Nat → Option (List UInt32)) → Inkproof.Gpu.State → List Inkproof.Gpu.Draw → Inkproof.Gpu.Gpu
+constructor Inkproof.Gpu.Gpu.mk : (Nat → Option Inkproof.Gpu.Words) → Inkproof.Gpu.State → List Inkproof.Gpu.Draw → Inkproof.Gpu.Gpu
 def Inkproof.Gpu.Gpu.run : Inkproof.Gpu.Gpu → List Inkproof.Gpu.Op → Inkproof.Gpu.Gpu
-def Inkproof.Gpu.Gpu.set : Inkproof.Gpu.Gpu → Nat → Option (List UInt32) → Inkproof.Gpu.Gpu
+def Inkproof.Gpu.Gpu.set : Inkproof.Gpu.Gpu → Nat → Option Inkproof.Gpu.Words → Inkproof.Gpu.Gpu
 field Inkproof.Gpu.Gpu.state : Inkproof.Gpu.Gpu → Inkproof.Gpu.State
 def Inkproof.Gpu.Gpu.step : Inkproof.Gpu.Gpu → Inkproof.Gpu.Op → Inkproof.Gpu.Gpu
 structure Inkproof.Gpu.Gradient : Type
@@ -70,19 +70,19 @@ theorem Inkproof.Gpu.Gradient.ops_sub : ∀ (prev : Option Inkproof.Gpu.Gradient
 field Inkproof.Gpu.Gradient.starts : Inkproof.Gpu.Gradient → List UInt32
 structure Inkproof.Gpu.Item : Type
 field Inkproof.Gpu.Item.handle : Inkproof.Gpu.Item → Nat
-constructor Inkproof.Gpu.Item.mk : Nat → List UInt32 → Inkproof.Gpu.State → Inkproof.Gpu.Item
+constructor Inkproof.Gpu.Item.mk : Nat → Inkproof.Gpu.Words → Inkproof.Gpu.State → Inkproof.Gpu.Item
 def Inkproof.Gpu.Item.ops : Option Inkproof.Gpu.Gradient → Inkproof.Gpu.Item → List Inkproof.Gpu.Op
 theorem Inkproof.Gpu.Item.ops_eq : ∀ (prev : Option Inkproof.Gpu.Gradient) (i : Inkproof.Gpu.Item), Inkproof.Gpu.Item.ops prev i = [Inkproof.Gpu.Op.uniform 0 i.state.slope, Inkproof.Gpu.Op.uniform 1 i.state.offset, Inkproof.Gpu.Op.uniform 2 i.state.size, Inkproof.Gpu.Op.uniform 3 i.state.view, Inkproof.Gpu.Op.uniform 4 i.state.colour] ++ Inkproof.Gpu.Gradient.ops prev i.state.grad ++ [Inkproof.Gpu.Op.scissor i.state.scissor, Inkproof.Gpu.Op.draw i.handle (i.words.length / i.state.stride) i.state.stride]
 theorem Inkproof.Gpu.Item.ops_none : ∀ (i : Inkproof.Gpu.Item), Inkproof.Gpu.Item.ops Option.none i = [Inkproof.Gpu.Op.uniform 0 i.state.slope, Inkproof.Gpu.Op.uniform 1 i.state.offset, Inkproof.Gpu.Op.uniform 2 i.state.size, Inkproof.Gpu.Op.uniform 3 i.state.view, Inkproof.Gpu.Op.uniform 4 i.state.colour, Inkproof.Gpu.Op.uniform 5 i.state.grad.axis, Inkproof.Gpu.Op.uniform 6 i.state.grad.starts, Inkproof.Gpu.Op.uniform 7 i.state.grad.invs, Inkproof.Gpu.Op.uniform 8 i.state.grad.d0, Inkproof.Gpu.Op.uniform 9 i.state.grad.d1, Inkproof.Gpu.Op.uniform 10 i.state.grad.d2, Inkproof.Gpu.Op.uniform 11 i.state.grad.d3, Inkproof.Gpu.Op.scissor i.state.scissor, Inkproof.Gpu.Op.draw i.handle (i.words.length / i.state.stride) i.state.stride]
 theorem Inkproof.Gpu.Item.ops_sub : ∀ (prev : Option Inkproof.Gpu.Gradient) (i : Inkproof.Gpu.Item) (o : Inkproof.Gpu.Op), o ∈ Inkproof.Gpu.Item.ops prev i → o ∈ Inkproof.Gpu.Item.ops Option.none i
 field Inkproof.Gpu.Item.state : Inkproof.Gpu.Item → Inkproof.Gpu.State
 def Inkproof.Gpu.Item.toDraw : Inkproof.Gpu.Item → Inkproof.Gpu.Draw
-field Inkproof.Gpu.Item.words : Inkproof.Gpu.Item → List UInt32
+field Inkproof.Gpu.Item.words : Inkproof.Gpu.Item → Inkproof.Gpu.Words
 structure Inkproof.Gpu.Layer : Type
 def Inkproof.Gpu.Layer.Sound : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Layer → Prop
 def Inkproof.Gpu.Layer.build : (Inkproof.Scene.Command → List UInt32) → Inkproof.Scene.DisplayList → Inkproof.Gpu.Layer
 theorem Inkproof.Gpu.Layer.build_sound : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), Inkproof.Gpu.Layer.Sound tess (Inkproof.Gpu.Layer.build tess list)
-theorem Inkproof.Gpu.Layer.build_words : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), (Inkproof.Gpu.Layer.build tess list).words = List.map tess list.paintOrder
+theorem Inkproof.Gpu.Layer.build_words : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), (Inkproof.Gpu.Layer.build tess list).words = List.map (fun c => Inkproof.Gpu.Words.ofList (tess c)) list.paintOrder
 def Inkproof.Gpu.Layer.cut : (Inkproof.Scene.Command → List UInt32) → Inkproof.Scene.DisplayList → List Inkproof.Gpu.Layer
 def Inkproof.Gpu.Layer.cutMany : (Inkproof.Scene.Command → List UInt32) → List Inkproof.Scene.DisplayList → List (List Inkproof.Gpu.Layer)
 theorem Inkproof.Gpu.Layer.cutMany_draws : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (lists : List Inkproof.Scene.DisplayList), Inkproof.Gpu.frameDraws tess (List.map (Inkproof.Gpu.Layer.pixelTile w h) (Inkproof.Gpu.Layer.cutMany tess lists).flatten) = Inkproof.Gpu.frameDraws tess [Inkproof.Gpu.pixelStrokeTile w h (Inkproof.Gpu.DisplayList.concat lists)]
@@ -101,7 +101,7 @@ theorem Inkproof.Gpu.Layer.cut_sound : ∀ (tess : Inkproof.Scene.Command → Li
 theorem Inkproof.Gpu.Layer.cut_stacked : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), Inkproof.Gpu.DisplayList.Stacked (List.map (fun x => x.list) (Inkproof.Gpu.Layer.cut tess list))
 theorem Inkproof.Gpu.Layer.cut_viewDraws : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (list : Inkproof.Scene.DisplayList), Inkproof.Gpu.frameDraws tess (List.map (Inkproof.Gpu.Layer.viewTile w h v plot) (Inkproof.Gpu.Layer.cut tess list)) = Inkproof.Gpu.frameDraws tess [Inkproof.Gpu.viewTile w h v plot list]
 field Inkproof.Gpu.Layer.list : Inkproof.Gpu.Layer → Inkproof.Scene.DisplayList
-constructor Inkproof.Gpu.Layer.mk : Inkproof.Scene.DisplayList → List (List UInt32) → Inkproof.Gpu.Layer
+constructor Inkproof.Gpu.Layer.mk : Inkproof.Scene.DisplayList → List Inkproof.Gpu.Words → Inkproof.Gpu.Layer
 def Inkproof.Gpu.Layer.pixelTile : Nat → Nat → Inkproof.Gpu.Layer → Inkproof.Gpu.Tile
 theorem Inkproof.Gpu.Layer.pixelTile_cmds : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (l : Inkproof.Gpu.Layer), Inkproof.Gpu.Tile.cmds tess (Inkproof.Gpu.Layer.pixelTile w h l) = l.words
 theorem Inkproof.Gpu.Layer.pixelTile_sound : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (l : Inkproof.Gpu.Layer), Inkproof.Gpu.Layer.Sound tess l → Inkproof.Gpu.Tile.Sound tess (Inkproof.Gpu.Layer.pixelTile w h l)
@@ -118,7 +118,7 @@ theorem Inkproof.Gpu.Layer.stroke_sound : ∀ (list : Inkproof.Scene.DisplayList
 def Inkproof.Gpu.Layer.viewTile : Nat → Nat → Inkproof.Gpu.View → Inkproof.Scene.Rect → Inkproof.Gpu.Layer → Inkproof.Gpu.Tile
 theorem Inkproof.Gpu.Layer.viewTile_cmds : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (l : Inkproof.Gpu.Layer), Inkproof.Gpu.Tile.cmds tess (Inkproof.Gpu.Layer.viewTile w h v plot l) = l.words
 theorem Inkproof.Gpu.Layer.viewTile_sound : ∀ (tess : Inkproof.Scene.Command → List UInt32), (∀ (c : Inkproof.Scene.Command) (r : Inkproof.Scene.Rect), tess { layer := c.layer, color := c.color, shape := Inkproof.Scene.Shape.clipped r c.shape } = tess c) → ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (l : Inkproof.Gpu.Layer), Inkproof.Gpu.Layer.Sound tess l → Inkproof.Gpu.Tile.Sound tess (Inkproof.Gpu.Layer.viewTile w h v plot l)
-field Inkproof.Gpu.Layer.words : Inkproof.Gpu.Layer → List (List UInt32)
+field Inkproof.Gpu.Layer.words : Inkproof.Gpu.Layer → List Inkproof.Gpu.Words
 inductive Inkproof.Gpu.Op : Type
 def Inkproof.Gpu.Op.Fits : Inkproof.Gpu.Op → Prop
 def Inkproof.Gpu.Op.IsSetup : Inkproof.Gpu.Op → Prop
@@ -133,14 +133,16 @@ theorem Inkproof.Gpu.Op.toCmd_delete : ∀ (h : Nat), (Inkproof.Gpu.Op.delete h)
 theorem Inkproof.Gpu.Op.toCmd_draw : ∀ (h n w : Nat), (Inkproof.Gpu.Op.draw h n w).toCmd = { op := 5, args := [Inkproof.Gpu.Arg.u32 h.toUInt32, Inkproof.Gpu.Arg.u32 n.toUInt32, Inkproof.Gpu.Arg.u32 w.toUInt32] }
 theorem Inkproof.Gpu.Op.toCmd_scissor : ∀ (ws : List UInt32), (Inkproof.Gpu.Op.scissor ws).toCmd = { op := 8, args := [Inkproof.Gpu.Arg.words ws] }
 theorem Inkproof.Gpu.Op.toCmd_uniform : ∀ (k : Nat) (ws : List UInt32), (Inkproof.Gpu.Op.uniform k ws).toCmd = { op := 4, args := [Inkproof.Gpu.Arg.u32 k.toUInt32, Inkproof.Gpu.Arg.words ws] }
-theorem Inkproof.Gpu.Op.toCmd_upload : ∀ (h : Nat) (ws : List UInt32), (Inkproof.Gpu.Op.upload h ws).toCmd = { op := 1, args := [Inkproof.Gpu.Arg.u32 h.toUInt32, Inkproof.Gpu.Arg.words ws] }
-theorem Inkproof.Gpu.Op.toCmd_wellFormed : ∀ (o : Inkproof.Gpu.Op), ((∀ (h : Nat) (ws : List UInt32), o = Inkproof.Gpu.Op.upload h ws → ws.length < UInt32.size) ∧ (∀ (k : Nat) (ws : List UInt32), o = Inkproof.Gpu.Op.uniform k ws → ws.length < UInt32.size) ∧ ∀ (ws : List UInt32), o = Inkproof.Gpu.Op.scissor ws → ws.length < UInt32.size) → o.toCmd.WellFormed
+theorem Inkproof.Gpu.Op.toCmd_upload : ∀ (h : Nat) (ws : Inkproof.Gpu.Words), (Inkproof.Gpu.Op.upload h ws).toCmd = { op := 1, args := [Inkproof.Gpu.Arg.u32 h.toUInt32, Inkproof.Gpu.Arg.words ws.toList] }
+theorem Inkproof.Gpu.Op.toCmd_wellFormed : ∀ (o : Inkproof.Gpu.Op), ((∀ (h : Nat) (ws : Inkproof.Gpu.Words), o = Inkproof.Gpu.Op.upload h ws → ws.length < UInt32.size) ∧ (∀ (k : Nat) (ws : List UInt32), o = Inkproof.Gpu.Op.uniform k ws → ws.length < UInt32.size) ∧ ∀ (ws : List UInt32), o = Inkproof.Gpu.Op.scissor ws → ws.length < UInt32.size) → o.toCmd.WellFormed
 constructor Inkproof.Gpu.Op.uniform : Nat → List UInt32 → Inkproof.Gpu.Op
-constructor Inkproof.Gpu.Op.upload : Nat → List UInt32 → Inkproof.Gpu.Op
+constructor Inkproof.Gpu.Op.upload : Nat → Inkproof.Gpu.Words → Inkproof.Gpu.Op
 structure Inkproof.Gpu.Piece : Type
 field Inkproof.Gpu.Piece.body : Inkproof.Gpu.Piece → ByteArray
 field Inkproof.Gpu.Piece.count : Inkproof.Gpu.Piece → Nat
 def Inkproof.Gpu.Piece.join : List Inkproof.Gpu.Piece → ByteArray
+def Inkproof.Gpu.Piece.joinWith : List Inkproof.Gpu.Cmd → List Inkproof.Gpu.Op → List Inkproof.Gpu.Piece → ByteArray
+theorem Inkproof.Gpu.Piece.joinWith_eq : ∀ (head : List Inkproof.Gpu.Cmd) (ops : List Inkproof.Gpu.Op) (ps : List Inkproof.Gpu.Piece), Inkproof.Gpu.Piece.joinWith head ops ps = Inkproof.Gpu.Piece.join (Inkproof.Gpu.Piece.ofCmds (head ++ List.map Inkproof.Gpu.Op.toCmd ops) :: ps)
 theorem Inkproof.Gpu.Piece.join_ofCmds : ∀ (css : List (List Inkproof.Gpu.Cmd)), Inkproof.Gpu.Piece.join (List.map Inkproof.Gpu.Piece.ofCmds css) = { data := (Inkproof.Gpu.encode css.flatten).toArray }
 constructor Inkproof.Gpu.Piece.mk : Nat → ByteArray → Inkproof.Gpu.Piece
 def Inkproof.Gpu.Piece.ofCmds : List Inkproof.Gpu.Cmd → Inkproof.Gpu.Piece
@@ -292,12 +294,12 @@ field Inkproof.Gpu.Stream.piece : Inkproof.Gpu.Stream → Inkproof.Gpu.Piece
 structure Inkproof.Gpu.Tile : Type
 def Inkproof.Gpu.Tile.Cached : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Cache → Inkproof.Gpu.Tile → Prop
 def Inkproof.Gpu.Tile.Sound : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Tile → Prop
-def Inkproof.Gpu.Tile.cmds : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Tile → List (List UInt32)
-theorem Inkproof.Gpu.Tile.cmds_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (t : Inkproof.Gpu.Tile), t.words = Option.none → Inkproof.Gpu.Tile.cmds tess t = List.map tess t.list.paintOrder
-def Inkproof.Gpu.Tile.items : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Tile → List (List UInt32 × Inkproof.Gpu.State)
-theorem Inkproof.Gpu.Tile.items_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (t : Inkproof.Gpu.Tile), Inkproof.Gpu.Tile.Sound tess t → Inkproof.Gpu.Tile.items tess t = List.map (fun c => (tess c, t.stateOf c)) t.list.paintOrder
+def Inkproof.Gpu.Tile.cmds : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Tile → List Inkproof.Gpu.Words
+theorem Inkproof.Gpu.Tile.cmds_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (t : Inkproof.Gpu.Tile), t.words = Option.none → Inkproof.Gpu.Tile.cmds tess t = List.map (fun c => Inkproof.Gpu.Words.ofList (tess c)) t.list.paintOrder
+def Inkproof.Gpu.Tile.items : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Tile → List (Inkproof.Gpu.Words × Inkproof.Gpu.State)
+theorem Inkproof.Gpu.Tile.items_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (t : Inkproof.Gpu.Tile), Inkproof.Gpu.Tile.Sound tess t → Inkproof.Gpu.Tile.items tess t = List.map (fun c => (Inkproof.Gpu.Words.ofList (tess c), t.stateOf c)) t.list.paintOrder
 field Inkproof.Gpu.Tile.list : Inkproof.Gpu.Tile → Inkproof.Scene.DisplayList
-constructor Inkproof.Gpu.Tile.mk : Inkproof.Scene.DisplayList → List UInt32 → List UInt32 → List UInt32 → Nat → (Inkproof.Scene.Shape → List UInt32) → (Inkproof.Scene.Rect → List UInt32) → Inkproof.Scene.Pt → Option (List (List UInt32)) → Inkproof.Gpu.Tile
+constructor Inkproof.Gpu.Tile.mk : Inkproof.Scene.DisplayList → List UInt32 → List UInt32 → List UInt32 → Nat → (Inkproof.Scene.Shape → List UInt32) → (Inkproof.Scene.Rect → List UInt32) → Inkproof.Scene.Pt → Option (List Inkproof.Gpu.Words) → Inkproof.Gpu.Tile
 field Inkproof.Gpu.Tile.offset : Inkproof.Gpu.Tile → List UInt32
 field Inkproof.Gpu.Tile.origin : Inkproof.Gpu.Tile → Inkproof.Scene.Pt
 field Inkproof.Gpu.Tile.scissor : Inkproof.Gpu.Tile → Inkproof.Scene.Rect → List UInt32
@@ -312,7 +314,7 @@ theorem Inkproof.Gpu.Tile.stateOf_transform : ∀ (t : Inkproof.Gpu.Tile) (c : I
 theorem Inkproof.Gpu.Tile.stateOf_unsupported : ∀ (t : Inkproof.Gpu.Tile) (c : Inkproof.Scene.Command) (a : Inkproof.Scene.GradientAxis) (s : Inkproof.Scene.Stop) (rest : List Inkproof.Scene.Stop), c.color = Inkproof.Scene.Shading.gradient a s rest → ¬(rest.length ≤ Inkproof.Gpu.gradientSegments ∧ Inkproof.Gpu.stopsAscend (s :: rest) = Bool.true) → (t.stateOf c).scissor = [0, 0, 0, 0]
 field Inkproof.Gpu.Tile.stride : Inkproof.Gpu.Tile → Nat
 field Inkproof.Gpu.Tile.view : Inkproof.Gpu.Tile → List UInt32
-field Inkproof.Gpu.Tile.words : Inkproof.Gpu.Tile → Option (List (List UInt32))
+field Inkproof.Gpu.Tile.words : Inkproof.Gpu.Tile → Option (List Inkproof.Gpu.Words)
 inductive Inkproof.Gpu.TileKey : Type
 constructor Inkproof.Gpu.TileKey.pixel : Nat → Nat → Inkproof.Gpu.TileKey
 def Inkproof.Gpu.TileKey.tile : Inkproof.Gpu.TileKey → Inkproof.Gpu.Layer → Inkproof.Gpu.Tile
@@ -342,6 +344,20 @@ theorem Inkproof.Gpu.Vtx.restWords_eq : ∀ (v : Inkproof.Gpu.Vtx), v.restWords 
 def Inkproof.Gpu.Vtx.words : Inkproof.Scene.Pt → Inkproof.Gpu.Vtx → List UInt32
 theorem Inkproof.Gpu.Vtx.words_eq : ∀ (origin : Inkproof.Scene.Pt) (v : Inkproof.Gpu.Vtx), Inkproof.Gpu.Vtx.words origin v = [(Inkproof.Gpu.ratToFloat32 (v.pos.x - origin.x)).toBits, (Inkproof.Gpu.ratToFloat32 (v.pos.y - origin.y)).toBits, (Inkproof.Gpu.ratToFloat32 v.dir.x).toBits, (Inkproof.Gpu.ratToFloat32 v.dir.y).toBits, (Inkproof.Gpu.ratToFloat32 v.kx).toBits, (Inkproof.Gpu.ratToFloat32 v.ky).toBits]
 theorem Inkproof.Gpu.Vtx.words_split : ∀ (origin : Inkproof.Scene.Pt) (v : Inkproof.Gpu.Vtx), Inkproof.Gpu.Vtx.words origin v = Inkproof.Gpu.Vtx.posWords origin v ++ v.restWords
+structure Inkproof.Gpu.Words : Type
+theorem Inkproof.Gpu.Words.aligned : ∀ (self : Inkproof.Gpu.Words), self.bytes.size % 4 = 0
+field Inkproof.Gpu.Words.bytes : Inkproof.Gpu.Words → ByteArray
+theorem Inkproof.Gpu.Words.bytes_ofList : ∀ (ws : List UInt32), (Inkproof.Gpu.Words.ofList ws).bytes.data.toList = List.flatMap Inkproof.Gpu.le32 ws
+theorem Inkproof.Gpu.Words.flatMap_toList : ∀ (w : Inkproof.Gpu.Words), List.flatMap Inkproof.Gpu.le32 w.toList = w.bytes.data.toList
+def Inkproof.Gpu.Words.length : Inkproof.Gpu.Words → Nat
+theorem Inkproof.Gpu.Words.length_ofList : ∀ (ws : List UInt32), (Inkproof.Gpu.Words.ofList ws).length = ws.length
+theorem Inkproof.Gpu.Words.length_toList : ∀ (w : Inkproof.Gpu.Words), w.toList.length = w.length
+constructor Inkproof.Gpu.Words.mk : (bytes : ByteArray) → bytes.size % 4 = 0 → Inkproof.Gpu.Words
+def Inkproof.Gpu.Words.ofList : List UInt32 → Inkproof.Gpu.Words
+theorem Inkproof.Gpu.Words.ofList_inj : ∀ {a b : List UInt32}, Inkproof.Gpu.Words.ofList a = Inkproof.Gpu.Words.ofList b → a = b
+theorem Inkproof.Gpu.Words.ofList_toList : ∀ (w : Inkproof.Gpu.Words), Inkproof.Gpu.Words.ofList w.toList = w
+def Inkproof.Gpu.Words.toList : Inkproof.Gpu.Words → List UInt32
+theorem Inkproof.Gpu.Words.toList_ofList : ∀ (ws : List UInt32), (Inkproof.Gpu.Words.ofList ws).toList = ws
 def Inkproof.Gpu.areaTriangles : Rat → Rat → Rat → Rat → Rat → List Inkproof.Scene.Tri
 theorem Inkproof.Gpu.areaTriangles_cross : ∀ {x0 x1 y0 ya yb : Rat}, (ya - y0) * (yb - y0) < 0 → Inkproof.Gpu.areaTriangles x0 x1 y0 ya yb = [{ a := { x := x0, y := y0 }, b := { x := x0, y := ya }, c := { x := x0 + (ya - y0) / (ya - yb) * (x1 - x0), y := y0 } }, { a := { x := x1, y := y0 }, b := { x := x1, y := yb }, c := { x := x0 + (ya - y0) / (ya - yb) * (x1 - x0), y := y0 } }]
 theorem Inkproof.Gpu.areaTriangles_of_not_cross : ∀ {x0 x1 y0 ya yb : Rat}, ¬(ya - y0) * (yb - y0) < 0 → Inkproof.Gpu.areaTriangles x0 x1 y0 ya yb = Inkproof.Gpu.spanTriangles x0 x1 y0 y0 ya yb
@@ -370,16 +386,16 @@ theorem Inkproof.Gpu.colourWords_length : ∀ (c : Inkproof.Scene.Color), (Inkpr
 def Inkproof.Gpu.compile : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Cache → List Inkproof.Gpu.Tile → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op
 def Inkproof.Gpu.compileCmds : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Cache → List Inkproof.Gpu.Tile → Inkproof.Gpu.Cache × List Inkproof.Gpu.Cmd
 theorem Inkproof.Gpu.compileCmds_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (tiles : List Inkproof.Gpu.Tile), Inkproof.Gpu.compileCmds tess c tiles = ((Inkproof.Gpu.compile tess c tiles).fst, List.map Inkproof.Gpu.Op.toCmd (Inkproof.Gpu.compile tess c tiles).snd)
-def Inkproof.Gpu.compileKeeping : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Cache → List (List (List UInt32)) → List Inkproof.Gpu.Tile → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op
-theorem Inkproof.Gpu.compileKeeping_cache_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile) (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Cached tess (Inkproof.Gpu.compileKeeping tess c keep tiles).fst t
-theorem Inkproof.Gpu.compileKeeping_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Cached tess c t) → ∀ (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compileKeeping tess c keep tiles).snd → ¬o.IsUpload
-theorem Inkproof.Gpu.compileKeeping_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile), Inkproof.Gpu.compileKeeping tess c keep tiles = have used := fun e => (keep.any fun ws => Inkproof.Gpu.wordsEq e.words ws) || tiles.any fun t => Inkproof.Gpu.wordsEq e.words (Inkproof.Gpu.Tile.cmds tess t); have s := List.foldl (Inkproof.Gpu.stageTile tess) { cache := { entries := List.filter used c.entries, next := c.next }, ops := List.flatMap (fun e => Inkproof.Gpu.deletes e.base e.words.length) (List.filter (fun x => !used x) c.entries), items := [] } tiles; (s.cache, s.ops ++ Inkproof.Gpu.itemsOps Option.none s.items)
-theorem Inkproof.Gpu.compileKeeping_fits : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Sound tess t) → (∀ (x : Inkproof.Scene.Command), (tess x).length < UInt32.size) → (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → t.slope.length < UInt32.size ∧ t.offset.length < UInt32.size ∧ (∀ (s : Inkproof.Scene.Shape), (t.size s).length < UInt32.size) ∧ t.view.length < UInt32.size ∧ ∀ (r : Inkproof.Scene.Rect), (t.scissor r).length < UInt32.size) → ∀ (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compileKeeping tess c keep tiles).snd → o.Fits
-theorem Inkproof.Gpu.compileKeeping_kept : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile) (e : Inkproof.Gpu.Entry), e ∈ c.entries → e.words ∈ keep → e ∈ (Inkproof.Gpu.compileKeeping tess c keep tiles).fst.entries
-theorem Inkproof.Gpu.compileKeeping_log : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile) (g : Inkproof.Gpu.Gpu), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Sound tess t) → c.Valid g → (g.run (Inkproof.Gpu.compileKeeping tess c keep tiles).snd).log = g.log ++ Inkproof.Gpu.frameDraws tess tiles ∧ (Inkproof.Gpu.compileKeeping tess c keep tiles).fst.Valid (g.run (Inkproof.Gpu.compileKeeping tess c keep tiles).snd)
-def Inkproof.Gpu.compileSetup : Inkproof.Gpu.Cache → List (List (List UInt32)) → List (List (List UInt32)) → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op × List Nat
-theorem Inkproof.Gpu.compileSetup_cache : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile), (Inkproof.Gpu.compileSetup c keep (List.map (fun x => Inkproof.Gpu.Tile.cmds tess x) tiles)).fst = (Inkproof.Gpu.compileKeeping tess c keep tiles).fst
-theorem Inkproof.Gpu.compileSetup_log : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List (List UInt32))) (tiles : List Inkproof.Gpu.Tile) (g : Inkproof.Gpu.Gpu), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Sound tess t) → c.Valid g → have r := Inkproof.Gpu.compileSetup c keep (List.map (fun x => Inkproof.Gpu.Tile.cmds tess x) tiles); (g.run (r.snd.fst ++ List.flatMap (fun p => Inkproof.Gpu.tileDraws tess p.fst p.snd) (tiles.zip r.snd.snd))).log = g.log ++ Inkproof.Gpu.frameDraws tess tiles ∧ r.fst.Valid (g.run (r.snd.fst ++ List.flatMap (fun p => Inkproof.Gpu.tileDraws tess p.fst p.snd) (tiles.zip r.snd.snd)))
+def Inkproof.Gpu.compileKeeping : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Cache → List (List Inkproof.Gpu.Words) → List Inkproof.Gpu.Tile → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op
+theorem Inkproof.Gpu.compileKeeping_cache_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile) (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Cached tess (Inkproof.Gpu.compileKeeping tess c keep tiles).fst t
+theorem Inkproof.Gpu.compileKeeping_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Cached tess c t) → ∀ (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compileKeeping tess c keep tiles).snd → ¬o.IsUpload
+theorem Inkproof.Gpu.compileKeeping_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile), Inkproof.Gpu.compileKeeping tess c keep tiles = have used := fun e => (keep.any fun ws => Inkproof.Gpu.wordsEq e.words ws) || tiles.any fun t => Inkproof.Gpu.wordsEq e.words (Inkproof.Gpu.Tile.cmds tess t); have s := List.foldl (Inkproof.Gpu.stageTile tess) { cache := { entries := List.filter used c.entries, next := c.next }, ops := List.flatMap (fun e => Inkproof.Gpu.deletes e.base e.words.length) (List.filter (fun x => !used x) c.entries), items := [] } tiles; (s.cache, s.ops ++ Inkproof.Gpu.itemsOps Option.none s.items)
+theorem Inkproof.Gpu.compileKeeping_fits : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Sound tess t) → (∀ (x : Inkproof.Scene.Command), (tess x).length < UInt32.size) → (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → t.slope.length < UInt32.size ∧ t.offset.length < UInt32.size ∧ (∀ (s : Inkproof.Scene.Shape), (t.size s).length < UInt32.size) ∧ t.view.length < UInt32.size ∧ ∀ (r : Inkproof.Scene.Rect), (t.scissor r).length < UInt32.size) → ∀ (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compileKeeping tess c keep tiles).snd → o.Fits
+theorem Inkproof.Gpu.compileKeeping_kept : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile) (e : Inkproof.Gpu.Entry), e ∈ c.entries → e.words ∈ keep → e ∈ (Inkproof.Gpu.compileKeeping tess c keep tiles).fst.entries
+theorem Inkproof.Gpu.compileKeeping_log : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile) (g : Inkproof.Gpu.Gpu), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Sound tess t) → c.Valid g → (g.run (Inkproof.Gpu.compileKeeping tess c keep tiles).snd).log = g.log ++ Inkproof.Gpu.frameDraws tess tiles ∧ (Inkproof.Gpu.compileKeeping tess c keep tiles).fst.Valid (g.run (Inkproof.Gpu.compileKeeping tess c keep tiles).snd)
+def Inkproof.Gpu.compileSetup : Inkproof.Gpu.Cache → List (List Inkproof.Gpu.Words) → List (List Inkproof.Gpu.Words) → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op × List Nat
+theorem Inkproof.Gpu.compileSetup_cache : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile), (Inkproof.Gpu.compileSetup c keep (List.map (fun x => Inkproof.Gpu.Tile.cmds tess x) tiles)).fst = (Inkproof.Gpu.compileKeeping tess c keep tiles).fst
+theorem Inkproof.Gpu.compileSetup_log : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (keep : List (List Inkproof.Gpu.Words)) (tiles : List Inkproof.Gpu.Tile) (g : Inkproof.Gpu.Gpu), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Sound tess t) → c.Valid g → have r := Inkproof.Gpu.compileSetup c keep (List.map (fun x => Inkproof.Gpu.Tile.cmds tess x) tiles); (g.run (r.snd.fst ++ List.flatMap (fun p => Inkproof.Gpu.tileDraws tess p.fst p.snd) (tiles.zip r.snd.snd))).log = g.log ++ Inkproof.Gpu.frameDraws tess tiles ∧ r.fst.Valid (g.run (r.snd.fst ++ List.flatMap (fun p => Inkproof.Gpu.tileDraws tess p.fst p.snd) (tiles.zip r.snd.snd)))
 theorem Inkproof.Gpu.compile_cache_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (tiles : List Inkproof.Gpu.Tile) (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Cached tess (Inkproof.Gpu.compile tess c tiles).fst t
 theorem Inkproof.Gpu.compile_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (tiles : List Inkproof.Gpu.Tile), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Cached tess c t) → ∀ (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compile tess c tiles).snd → ¬o.IsUpload
 theorem Inkproof.Gpu.compile_fits : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (tiles : List Inkproof.Gpu.Tile), (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → Inkproof.Gpu.Tile.Sound tess t) → (∀ (x : Inkproof.Scene.Command), (tess x).length < UInt32.size) → (∀ (t : Inkproof.Gpu.Tile), t ∈ tiles → t.slope.length < UInt32.size ∧ t.offset.length < UInt32.size ∧ (∀ (s : Inkproof.Scene.Shape), (t.size s).length < UInt32.size) ∧ t.view.length < UInt32.size ∧ ∀ (r : Inkproof.Scene.Rect), (t.scissor r).length < UInt32.size) → ∀ (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compile tess c tiles).snd → o.Fits
@@ -436,6 +452,8 @@ theorem Inkproof.Gpu.discVertices_length : ∀ (r : Rat) (c : Inkproof.Scene.Pt)
 def Inkproof.Gpu.encode : List Inkproof.Gpu.Cmd → List UInt8
 def Inkproof.Gpu.encodeArgs : List Inkproof.Gpu.Arg → List UInt8
 theorem Inkproof.Gpu.evalStops_close : ∀ (f : Inkproof.Scene.Color → UInt8), (∀ (a b : Inkproof.Scene.Color) (w : Rat), f (a.lerp b w) = Inkproof.Scene.lerpChannel (f a) (f b) w) → ∀ (rest : List Inkproof.Scene.Stop) (s : Inkproof.Scene.Stop), List.Pairwise (fun x1 x2 => x1.pos < x2.pos) (s :: rest) → ∀ (t : Rat), ↑(f (Inkproof.Scene.evalStops s rest t)).toNat - (↑(f s.color).toNat + Inkproof.Gpu.deltaSum f t s rest) ≤ 1 / 2 ∧ -(1 / 2) ≤ ↑(f (Inkproof.Scene.evalStops s rest t)).toNat - (↑(f s.color).toNat + Inkproof.Gpu.deltaSum f t s rest)
+theorem Inkproof.Gpu.flatMap_le32_length : ∀ (ws : List UInt32), (List.flatMap Inkproof.Gpu.le32 ws).length = 4 * ws.length
+theorem Inkproof.Gpu.foldl_pushLe32_data : ∀ (ws : List UInt32) (b : ByteArray), (List.foldl Inkproof.Gpu.pushLe32 b ws).data.toList = b.data.toList ++ List.flatMap Inkproof.Gpu.le32 ws
 def Inkproof.Gpu.fragmentShader : Inkproof.Gpu.Shader.Shader
 theorem Inkproof.Gpu.fragmentShader_wellTyped : Inkproof.Gpu.fragmentShader.WellTyped
 def Inkproof.Gpu.frame : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Cache → Bool → Nat → Nat → Inkproof.Scene.DisplayList → Inkproof.Scene.Color → Inkproof.Gpu.Cache × List Inkproof.Gpu.Cmd
@@ -471,6 +489,8 @@ instance Inkproof.Gpu.instDecidableEqTileKey : DecidableEq Inkproof.Gpu.TileKey
 def Inkproof.Gpu.instDecidableEqTileKey.decEq : (x x_1 : Inkproof.Gpu.TileKey) → Decidable (x = x_1)
 instance Inkproof.Gpu.instDecidableEqView : DecidableEq Inkproof.Gpu.View
 def Inkproof.Gpu.instDecidableEqView.decEq : (x x_1 : Inkproof.Gpu.View) → Decidable (x = x_1)
+instance Inkproof.Gpu.instDecidableEqWords : DecidableEq Inkproof.Gpu.Words
+def Inkproof.Gpu.instDecidableEqWords.decEq : (x x_1 : Inkproof.Gpu.Words) → Decidable (x = x_1)
 instance Inkproof.Gpu.instReprArg : Repr Inkproof.Gpu.Arg
 def Inkproof.Gpu.instReprArg.repr : Inkproof.Gpu.Arg → Nat → Std.Format
 instance Inkproof.Gpu.instReprCmd : Repr Inkproof.Gpu.Cmd
@@ -479,10 +499,11 @@ instance Inkproof.Gpu.instReprFieldTy : Repr Inkproof.Gpu.FieldTy
 def Inkproof.Gpu.instReprFieldTy.repr : Inkproof.Gpu.FieldTy → Nat → Std.Format
 instance Inkproof.Gpu.instReprOp : Repr Inkproof.Gpu.Op
 def Inkproof.Gpu.instReprOp.repr : Inkproof.Gpu.Op → Nat → Std.Format
+instance Inkproof.Gpu.instReprWords : Repr Inkproof.Gpu.Words
 def Inkproof.Gpu.itemsFor : (Inkproof.Scene.Command → List UInt32) → List Inkproof.Gpu.Tile → List Nat → List Inkproof.Gpu.Item
 theorem Inkproof.Gpu.itemsFor_cons : ∀ (tess : Inkproof.Scene.Command → List UInt32) (t : Inkproof.Gpu.Tile) (ts : List Inkproof.Gpu.Tile) (b : Nat) (bs : List Nat), Inkproof.Gpu.itemsFor tess (t :: ts) (b :: bs) = Inkproof.Gpu.itemsOf b (Inkproof.Gpu.Tile.items tess t) ++ Inkproof.Gpu.itemsFor tess ts bs
 theorem Inkproof.Gpu.itemsFor_nil : ∀ (tess : Inkproof.Scene.Command → List UInt32) (bs : List Nat), Inkproof.Gpu.itemsFor tess [] bs = []
-def Inkproof.Gpu.itemsOf : Nat → List (List UInt32 × Inkproof.Gpu.State) → List Inkproof.Gpu.Item
+def Inkproof.Gpu.itemsOf : Nat → List (Inkproof.Gpu.Words × Inkproof.Gpu.State) → List Inkproof.Gpu.Item
 def Inkproof.Gpu.itemsOps : Option Inkproof.Gpu.Gradient → List Inkproof.Gpu.Item → List Inkproof.Gpu.Op
 theorem Inkproof.Gpu.itemsOps_cons : ∀ (prev : Option Inkproof.Gpu.Gradient) (i : Inkproof.Gpu.Item) (L : List Inkproof.Gpu.Item), Inkproof.Gpu.itemsOps prev (i :: L) = Inkproof.Gpu.Item.ops prev i ++ Inkproof.Gpu.itemsOps (Option.some i.state.grad) L
 theorem Inkproof.Gpu.itemsOps_nil : ∀ (prev : Option Inkproof.Gpu.Gradient), Inkproof.Gpu.itemsOps prev [] = []
@@ -503,6 +524,7 @@ theorem Inkproof.Gpu.layerRunsStep_nil : ∀ (c : Inkproof.Scene.Command), Inkpr
 theorem Inkproof.Gpu.layerRuns_sorted : ∀ (cs : List Inkproof.Scene.Command), List.Pairwise (fun a b => a.layer ≤ b.layer) cs → Inkproof.Gpu.layerRuns cs = List.map (fun k => List.filter (fun c => c.layer == k) cs) (Inkproof.Gpu.layerKeys (List.map (fun x => x.layer) cs))
 theorem Inkproof.Gpu.layerRuns_spec : ∀ (cs : List Inkproof.Scene.Command), (Inkproof.Gpu.layerRuns cs).flatten = cs ∧ ∀ (g : List Inkproof.Scene.Command), g ∈ Inkproof.Gpu.layerRuns cs → ∀ (x : Inkproof.Scene.Command), x ∈ g → ∀ (y : Inkproof.Scene.Command), y ∈ g → x.layer = y.layer
 def Inkproof.Gpu.le32 : UInt32 → List UInt8
+theorem Inkproof.Gpu.le32_length : ∀ (n : UInt32), (Inkproof.Gpu.le32 n).length = 4
 theorem Inkproof.Gpu.mem_itemsOps : ∀ (prev : Option Inkproof.Gpu.Gradient) (L : List Inkproof.Gpu.Item) (o : Inkproof.Gpu.Op), o ∈ Inkproof.Gpu.itemsOps prev L → ∃ i, i ∈ L ∧ o ∈ Inkproof.Gpu.Item.ops Option.none i
 def Inkproof.Gpu.octagonVertices : Inkproof.Scene.Pt → Inkproof.Scene.Pt → List Inkproof.Gpu.Vtx
 theorem Inkproof.Gpu.octagonVertices_eq : ∀ (c d : Inkproof.Scene.Pt), Inkproof.Gpu.octagonVertices c d = have k := 4143 / 10000; have v := [(1, -k), (1, k), (k, 1), (-k, 1), (-1, k), (-1, -k), (-k, -1), (k, -1)]; have ring := v ++ List.take 1 v; List.flatMap (fun x => match x with | (a, b) => [{ pos := c, dir := d, kx := 0, ky := 0 }, { pos := c, dir := d, kx := a.fst, ky := a.snd }, { pos := c, dir := d, kx := b.fst, ky := b.snd }]) (ring.zip (List.drop 1 ring))
@@ -514,7 +536,7 @@ theorem Inkproof.Gpu.pixelBox_covers : ∀ (w h : Nat) (r : Inkproof.Scene.Rect)
 def Inkproof.Gpu.pixelScissor : Nat → Nat → Inkproof.Scene.Rect → List UInt32
 theorem Inkproof.Gpu.pixelScissor_eq : ∀ (w h : Nat) (r : Inkproof.Scene.Rect), Inkproof.Gpu.pixelScissor w h r = [(Inkproof.Gpu.pixelBox w h r).fst.toUInt32, (Inkproof.Gpu.pixelBox w h r).snd.fst.toUInt32, (Inkproof.Gpu.pixelBox w h r).snd.snd.fst.toUInt32, (Inkproof.Gpu.pixelBox w h r).snd.snd.snd.toUInt32]
 def Inkproof.Gpu.pixelStrokeTile : Nat → Nat → Inkproof.Scene.DisplayList → Inkproof.Gpu.Tile
-theorem Inkproof.Gpu.pixelStrokeTile_cmds : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (l : Inkproof.Scene.DisplayList), Inkproof.Gpu.Tile.cmds tess (Inkproof.Gpu.pixelStrokeTile w h l) = List.map tess l.paintOrder
+theorem Inkproof.Gpu.pixelStrokeTile_cmds : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (l : Inkproof.Scene.DisplayList), Inkproof.Gpu.Tile.cmds tess (Inkproof.Gpu.pixelStrokeTile w h l) = List.map (fun c => Inkproof.Gpu.Words.ofList (tess c)) l.paintOrder
 theorem Inkproof.Gpu.pixelStrokeTile_eq : ∀ (w h : Nat) (l : Inkproof.Scene.DisplayList), Inkproof.Gpu.pixelStrokeTile w h l = have __src := Inkproof.Gpu.pixelTile w h l; { list := __src.list, slope := __src.slope, offset := __src.offset, view := __src.view, stride := 6, size := Inkproof.Gpu.strokeSizeWords, scissor := __src.scissor, origin := __src.origin, words := __src.words }
 theorem Inkproof.Gpu.pixelStrokeTile_size : ∀ (w h : Nat) (l : Inkproof.Scene.DisplayList), (Inkproof.Gpu.pixelStrokeTile w h l).size = Inkproof.Gpu.strokeSizeWords
 theorem Inkproof.Gpu.pixelStrokeTile_stride : ∀ (w h : Nat) (l : Inkproof.Scene.DisplayList), (Inkproof.Gpu.pixelStrokeTile w h l).stride = 6
@@ -529,6 +551,8 @@ theorem Inkproof.Gpu.pixelY_apply : ∀ (h : Nat) (y : Rat), (Inkproof.Gpu.pixel
 theorem Inkproof.Gpu.placed_mul_add : ∀ (v : Rat), 0 < v → ∀ (x s c : Float32) (t : Rat), Inkproof.Gpu.Placeable v x s c t → Inkproof.Gpu.Placed v (x * s + c) t
 def Inkproof.Gpu.programHandle : UInt32
 theorem Inkproof.Gpu.programHandle_eq : Inkproof.Gpu.programHandle = 0
+def Inkproof.Gpu.pushLe32 : ByteArray → UInt32 → ByteArray
+theorem Inkproof.Gpu.pushLe32_data : ∀ (b : ByteArray) (n : UInt32), (Inkproof.Gpu.pushLe32 b n).data.toList = b.data.toList ++ Inkproof.Gpu.le32 n
 def Inkproof.Gpu.ratToFloat32 : Rat → Float32
 theorem Inkproof.Gpu.region_sub_triangles : ∀ (s : Inkproof.Scene.Shape), Inkproof.Gpu.Polygonal s → ∀ (p : Inkproof.Scene.Pt), s.region p → ∃ t, t ∈ Inkproof.Gpu.triangles s ∧ t.region p
 def Inkproof.Gpu.retainedFrame : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Retained → Inkproof.Gpu.TileKey → List Inkproof.Gpu.Layer → List Inkproof.Gpu.Layer → List Inkproof.Gpu.Tile → List Inkproof.Gpu.Cmd → Inkproof.Gpu.Retained × ByteArray
@@ -552,6 +576,7 @@ theorem Inkproof.Gpu.shadingState_short : ∀ (o : Inkproof.Scene.Pt) (sh : Inkp
 theorem Inkproof.Gpu.shadingState_steps : ∀ (o : Inkproof.Scene.Pt) (a : Inkproof.Scene.GradientAxis) (s : Inkproof.Scene.Stop) (rest : List Inkproof.Scene.Stop), rest.length ≤ Inkproof.Gpu.gradientSegments → Inkproof.Gpu.stopsAscend (s :: rest) = Bool.true → Inkproof.Gpu.shadingState o (Inkproof.Scene.Shading.steps a s rest) = Option.some (s.color, Inkproof.Gpu.Gradient.ofSteps o a s rest)
 theorem Inkproof.Gpu.shadingState_steps_unsupported : ∀ (o : Inkproof.Scene.Pt) (a : Inkproof.Scene.GradientAxis) (s : Inkproof.Scene.Stop) (rest : List Inkproof.Scene.Stop), ¬(rest.length ≤ Inkproof.Gpu.gradientSegments ∧ Inkproof.Gpu.stopsAscend (s :: rest) = Bool.true) → Inkproof.Gpu.shadingState o (Inkproof.Scene.Shading.steps a s rest) = Option.none
 theorem Inkproof.Gpu.shadingState_unsupported : ∀ (o : Inkproof.Scene.Pt) (a : Inkproof.Scene.GradientAxis) (s : Inkproof.Scene.Stop) (rest : List Inkproof.Scene.Stop), ¬(rest.length ≤ Inkproof.Gpu.gradientSegments ∧ Inkproof.Gpu.stopsAscend (s :: rest) = Bool.true) → Inkproof.Gpu.shadingState o (Inkproof.Scene.Shading.gradient a s rest) = Option.none
+theorem Inkproof.Gpu.size_flatMap_le32 : ∀ (ws : List UInt32), { data := (List.flatMap Inkproof.Gpu.le32 ws).toArray }.size = 4 * ws.length
 def Inkproof.Gpu.spanTriangles : Rat → Rat → Rat → Rat → Rat → Rat → List Inkproof.Scene.Tri
 theorem Inkproof.Gpu.span_sub_areaTriangles : ∀ {x0 x1 y0 ya yb : Rat} {p : Inkproof.Scene.Pt}, Inkproof.Scene.Region.span x0 x1 y0 y0 ya yb p → ∃ t, t ∈ Inkproof.Gpu.areaTriangles x0 x1 y0 ya yb ∧ t.region p
 theorem Inkproof.Gpu.span_sub_spanTriangles : ∀ {x0 x1 l0 l1 h0 h1 : Rat} {p : Inkproof.Scene.Pt}, Inkproof.Scene.Region.span x0 x1 l0 l1 h0 h1 p → ∃ t, t ∈ Inkproof.Gpu.spanTriangles x0 x1 l0 l1 h0 h1 ∧ t.region p
@@ -561,14 +586,14 @@ def Inkproof.Gpu.specs : List Inkproof.Gpu.Spec
 def Inkproof.Gpu.squareVertices : Inkproof.Scene.Pt → List Inkproof.Gpu.Vtx
 theorem Inkproof.Gpu.squareVertices_eq : ∀ (c : Inkproof.Scene.Pt), Inkproof.Gpu.squareVertices c = [{ pos := c, dir := { x := 1, y := 0 }, kx := -1, ky := -1 }, { pos := c, dir := { x := 1, y := 0 }, kx := 1, ky := -1 }, { pos := c, dir := { x := 1, y := 0 }, kx := -1, ky := 1 }, { pos := c, dir := { x := 1, y := 0 }, kx := 1, ky := 1 }, { pos := c, dir := { x := 1, y := 0 }, kx := -1, ky := 1 }, { pos := c, dir := { x := 1, y := 0 }, kx := 1, ky := -1 }]
 theorem Inkproof.Gpu.squareVertices_length : ∀ (c : Inkproof.Scene.Pt), (Inkproof.Gpu.squareVertices c).length = 6
-def Inkproof.Gpu.stageAll : Inkproof.Gpu.Cache → List Inkproof.Gpu.Op → List (List (List UInt32)) → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op × List Nat
-theorem Inkproof.Gpu.stageAll_cons : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cs : List (List UInt32)) (rest : List (List (List UInt32))), Inkproof.Gpu.stageAll c ops (cs :: rest) = ((Inkproof.Gpu.stageAll (Inkproof.Gpu.stageWords c ops cs).fst (Inkproof.Gpu.stageWords c ops cs).snd.fst rest).fst, (Inkproof.Gpu.stageAll (Inkproof.Gpu.stageWords c ops cs).fst (Inkproof.Gpu.stageWords c ops cs).snd.fst rest).snd.fst, (Inkproof.Gpu.stageWords c ops cs).snd.snd :: (Inkproof.Gpu.stageAll (Inkproof.Gpu.stageWords c ops cs).fst (Inkproof.Gpu.stageWords c ops cs).snd.fst rest).snd.snd)
-theorem Inkproof.Gpu.stageAll_length : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cmdss : List (List (List UInt32))), (Inkproof.Gpu.stageAll c ops cmdss).snd.snd.length = cmdss.length
+def Inkproof.Gpu.stageAll : Inkproof.Gpu.Cache → List Inkproof.Gpu.Op → List (List Inkproof.Gpu.Words) → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op × List Nat
+theorem Inkproof.Gpu.stageAll_cons : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cs : List Inkproof.Gpu.Words) (rest : List (List Inkproof.Gpu.Words)), Inkproof.Gpu.stageAll c ops (cs :: rest) = ((Inkproof.Gpu.stageAll (Inkproof.Gpu.stageWords c ops cs).fst (Inkproof.Gpu.stageWords c ops cs).snd.fst rest).fst, (Inkproof.Gpu.stageAll (Inkproof.Gpu.stageWords c ops cs).fst (Inkproof.Gpu.stageWords c ops cs).snd.fst rest).snd.fst, (Inkproof.Gpu.stageWords c ops cs).snd.snd :: (Inkproof.Gpu.stageAll (Inkproof.Gpu.stageWords c ops cs).fst (Inkproof.Gpu.stageWords c ops cs).snd.fst rest).snd.snd)
+theorem Inkproof.Gpu.stageAll_length : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cmdss : List (List Inkproof.Gpu.Words)), (Inkproof.Gpu.stageAll c ops cmdss).snd.snd.length = cmdss.length
 theorem Inkproof.Gpu.stageAll_nil : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op), Inkproof.Gpu.stageAll c ops [] = (c, ops, [])
 def Inkproof.Gpu.stageTile : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Stage → Inkproof.Gpu.Tile → Inkproof.Gpu.Stage
-def Inkproof.Gpu.stageWords : Inkproof.Gpu.Cache → List Inkproof.Gpu.Op → List (List UInt32) → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op × Nat
-theorem Inkproof.Gpu.stageWords_none : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cs : List (List UInt32)), List.find? (fun e => Decidable.decide (e.words = cs)) c.entries = Option.none → Inkproof.Gpu.stageWords c ops cs = ({ entries := c.entries ++ [{ words := cs, base := c.next }], next := c.next + cs.length }, ops ++ Inkproof.Gpu.uploads c.next cs, c.next)
-theorem Inkproof.Gpu.stageWords_some : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cs : List (List UInt32)) (e : Inkproof.Gpu.Entry), List.find? (fun e => Decidable.decide (e.words = cs)) c.entries = Option.some e → Inkproof.Gpu.stageWords c ops cs = (c, ops, e.base)
+def Inkproof.Gpu.stageWords : Inkproof.Gpu.Cache → List Inkproof.Gpu.Op → List Inkproof.Gpu.Words → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op × Nat
+theorem Inkproof.Gpu.stageWords_none : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cs : List Inkproof.Gpu.Words), List.find? (fun e => Decidable.decide (e.words = cs)) c.entries = Option.none → Inkproof.Gpu.stageWords c ops cs = ({ entries := c.entries ++ [{ words := cs, base := c.next }], next := c.next + cs.length }, ops ++ Inkproof.Gpu.uploads c.next cs, c.next)
+theorem Inkproof.Gpu.stageWords_some : ∀ (c : Inkproof.Gpu.Cache) (ops : List Inkproof.Gpu.Op) (cs : List Inkproof.Gpu.Words) (e : Inkproof.Gpu.Entry), List.find? (fun e => Decidable.decide (e.words = cs)) c.entries = Option.some e → Inkproof.Gpu.stageWords c ops cs = (c, ops, e.base)
 def Inkproof.Gpu.stepInv : UInt32
 theorem Inkproof.Gpu.stepInv_eq : Inkproof.Gpu.stepInv = (Inkproof.Gpu.ratToFloat32 (10 ^ 30)).toBits
 def Inkproof.Gpu.stepLead : Rat
@@ -631,7 +656,7 @@ theorem Inkproof.Gpu.unclipShape_clipped : ∀ (c : Inkproof.Scene.Rect) (s : In
 theorem Inkproof.Gpu.unclipShape_of_not_clipped : ∀ (s : Inkproof.Scene.Shape), (∀ (c : Inkproof.Scene.Rect) (s' : Inkproof.Scene.Shape), s ≠ Inkproof.Scene.Shape.clipped c s') → Inkproof.Gpu.unclipShape s = s
 def Inkproof.Gpu.uniformNames : List String
 theorem Inkproof.Gpu.uniformNames_eq : Inkproof.Gpu.uniformNames = ["u_slope", "u_offset", "u_size", "u_view", "u_colour", "u_axis", "u_start", "u_inv", "u_delta0", "u_delta1", "u_delta2", "u_delta3"]
-def Inkproof.Gpu.uploads : Nat → List (List UInt32) → List Inkproof.Gpu.Op
+def Inkproof.Gpu.uploads : Nat → List Inkproof.Gpu.Words → List Inkproof.Gpu.Op
 def Inkproof.Gpu.vertexShader : Inkproof.Gpu.Shader.Shader
 theorem Inkproof.Gpu.vertexShader_placement : ∀ (v : Rat), 0 < v → ∀ (env : String → Option (List Float32)) (x y dx dy kx ky a b c d z w0 w1 w2 w3 : Float32) (tx ty : Rat), env "a_position" = Option.some [x, y] → env "a_dir" = Option.some [dx, dy] → env "a_corner" = Option.some [kx, ky] → env "u_slope" = Option.some [a, b] → env "u_offset" = Option.some [c, d] → env "u_size" = Option.some [z] → env "u_view" = Option.some [w0, w1, w2, w3] → Inkproof.Gpu.Placeable v x a c tx → Inkproof.Gpu.Placeable v y b d ty → ∃ ex ey, Inkproof.Gpu.vertexShader.run env = Option.some [("gl_Position", [x * a + c + ex, y * b + d + ey, 0, 1]), ("v_pos", [x, y])] ∧ Inkproof.Gpu.Placed v (x * a + c) tx ∧ Inkproof.Gpu.Placed v (y * b + d) ty
 theorem Inkproof.Gpu.vertexShader_run : ∀ (env : String → Option (List Float32)) (x y dx dy kx ky a b c d z w0 w1 w2 w3 : Float32), env "a_position" = Option.some [x, y] → env "a_dir" = Option.some [dx, dy] → env "a_corner" = Option.some [kx, ky] → env "u_slope" = Option.some [a, b] → env "u_offset" = Option.some [c, d] → env "u_size" = Option.some [z] → env "u_view" = Option.some [w0, w1, w2, w3] → Inkproof.Gpu.vertexShader.run env = Option.some [("gl_Position", [x * a + c + (dx * a * w0 * (1 / (dx * a * w0 * (dx * a * w0) + dy * b * w1 * (dy * b * w1)).sqrt) * kx + (0 - dy * b * w1 * (1 / (dx * a * w0 * (dx * a * w0) + dy * b * w1 * (dy * b * w1)).sqrt)) * ky) * z * w2, y * b + d + (dy * b * w1 * (1 / (dx * a * w0 * (dx * a * w0) + dy * b * w1 * (dy * b * w1)).sqrt) * kx + dx * a * w0 * (1 / (dx * a * w0 * (dx * a * w0) + dy * b * w1 * (dy * b * w1)).sqrt) * ky) * z * w3, 0, 1]), ("v_pos", [x, y])]
@@ -658,12 +683,12 @@ def Inkproof.Gpu.viewOverlayFrame : (Inkproof.Scene.Command → List UInt32) →
 def Inkproof.Gpu.viewOverlayFrameBytes : Nat → Nat → Inkproof.Gpu.View → Inkproof.Scene.Rect → Inkproof.Scene.DisplayList → Inkproof.Scene.DisplayList → Inkproof.Scene.Color → ByteArray
 theorem Inkproof.Gpu.viewOverlayFrameBytes_eq : ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (list overlay : Inkproof.Scene.DisplayList) (bg : Inkproof.Scene.Color), Inkproof.Gpu.viewOverlayFrameBytes w h v plot list overlay bg = { data := (Inkproof.Gpu.encode (Inkproof.Gpu.viewOverlayFrame (Inkproof.Gpu.tessellateStroke { x := 0, y := 0 }) { } Bool.true w h v plot list overlay bg).snd).toArray }
 theorem Inkproof.Gpu.viewOverlayFrame_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32), (∀ (c : Inkproof.Scene.Command) (r : Inkproof.Scene.Rect), tess { layer := c.layer, color := c.color, shape := Inkproof.Scene.Shape.clipped r c.shape } = tess c) → ∀ (c : Inkproof.Gpu.Cache) (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (list overlay : Inkproof.Scene.DisplayList) (w' h' : Nat) (v' : Inkproof.Gpu.View) (plot' : Inkproof.Scene.Rect) (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compile tess (Inkproof.Gpu.compile tess c [Inkproof.Gpu.viewTile w h v plot list, Inkproof.Gpu.pixelStrokeTile w h overlay]).fst [Inkproof.Gpu.viewTile w' h' v' plot' list, Inkproof.Gpu.pixelStrokeTile w' h' overlay]).snd → ¬o.IsUpload
-theorem Inkproof.Gpu.viewOverlayFrame_data_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32), (∀ (c : Inkproof.Scene.Command) (r : Inkproof.Scene.Rect), tess { layer := c.layer, color := c.color, shape := Inkproof.Scene.Shape.clipped r c.shape } = tess c) → ∀ (c : Inkproof.Gpu.Cache) (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (list overlay : Inkproof.Scene.DisplayList) (w' h' : Nat) (v' : Inkproof.Gpu.View) (plot' : Inkproof.Scene.Rect) (overlay' : Inkproof.Scene.DisplayList) (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compile tess (Inkproof.Gpu.compile tess c [Inkproof.Gpu.viewTile w h v plot list, Inkproof.Gpu.pixelStrokeTile w h overlay]).fst [Inkproof.Gpu.viewTile w' h' v' plot' list, Inkproof.Gpu.pixelStrokeTile w' h' overlay']).snd → o.IsUpload → ∃ b, o ∈ Inkproof.Gpu.uploads b (List.map tess overlay'.paintOrder)
+theorem Inkproof.Gpu.viewOverlayFrame_data_cached : ∀ (tess : Inkproof.Scene.Command → List UInt32), (∀ (c : Inkproof.Scene.Command) (r : Inkproof.Scene.Rect), tess { layer := c.layer, color := c.color, shape := Inkproof.Scene.Shape.clipped r c.shape } = tess c) → ∀ (c : Inkproof.Gpu.Cache) (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (list overlay : Inkproof.Scene.DisplayList) (w' h' : Nat) (v' : Inkproof.Gpu.View) (plot' : Inkproof.Scene.Rect) (overlay' : Inkproof.Scene.DisplayList) (o : Inkproof.Gpu.Op), o ∈ (Inkproof.Gpu.compile tess (Inkproof.Gpu.compile tess c [Inkproof.Gpu.viewTile w h v plot list, Inkproof.Gpu.pixelStrokeTile w h overlay]).fst [Inkproof.Gpu.viewTile w' h' v' plot' list, Inkproof.Gpu.pixelStrokeTile w' h' overlay']).snd → o.IsUpload → ∃ b, o ∈ Inkproof.Gpu.uploads b (List.map (fun c => Inkproof.Gpu.Words.ofList (tess c)) overlay'.paintOrder)
 theorem Inkproof.Gpu.viewOverlayFrame_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (c : Inkproof.Gpu.Cache) (fresh : Bool) (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (list overlay : Inkproof.Scene.DisplayList) (bg : Inkproof.Scene.Color), Inkproof.Gpu.viewOverlayFrame tess c fresh w h v plot list overlay bg = ((Inkproof.Gpu.compile tess c [Inkproof.Gpu.viewTile w h v plot list, Inkproof.Gpu.pixelStrokeTile w h overlay]).fst, Inkproof.Gpu.frameSetup fresh bg ++ List.map Inkproof.Gpu.Op.toCmd (Inkproof.Gpu.compile tess c [Inkproof.Gpu.viewTile w h v plot list, Inkproof.Gpu.pixelStrokeTile w h overlay]).snd)
 def Inkproof.Gpu.viewScissor : Nat → Nat → Inkproof.Gpu.View → Inkproof.Scene.Rect → Inkproof.Scene.Rect → List UInt32
 theorem Inkproof.Gpu.viewScissor_eq : ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot r : Inkproof.Scene.Rect), Inkproof.Gpu.viewScissor w h v plot r = Inkproof.Gpu.pixelScissor w h { x0 := Min.min ((Inkproof.Gpu.viewX v plot).apply r.x0) ((Inkproof.Gpu.viewX v plot).apply r.x1), y0 := Min.min ((Inkproof.Gpu.viewY v plot).apply r.y0) ((Inkproof.Gpu.viewY v plot).apply r.y1), x1 := Max.max ((Inkproof.Gpu.viewX v plot).apply r.x0) ((Inkproof.Gpu.viewX v plot).apply r.x1), y1 := Max.max ((Inkproof.Gpu.viewY v plot).apply r.y0) ((Inkproof.Gpu.viewY v plot).apply r.y1) }
 def Inkproof.Gpu.viewTile : Nat → Nat → Inkproof.Gpu.View → Inkproof.Scene.Rect → Inkproof.Scene.DisplayList → Inkproof.Gpu.Tile
-theorem Inkproof.Gpu.viewTile_cmds : ∀ (tess : Inkproof.Scene.Command → List UInt32), (∀ (c : Inkproof.Scene.Command) (r : Inkproof.Scene.Rect), tess { layer := c.layer, color := c.color, shape := Inkproof.Scene.Shape.clipped r c.shape } = tess c) → ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (l : Inkproof.Scene.DisplayList), Inkproof.Gpu.Tile.cmds tess (Inkproof.Gpu.viewTile w h v plot l) = List.map tess l.paintOrder
+theorem Inkproof.Gpu.viewTile_cmds : ∀ (tess : Inkproof.Scene.Command → List UInt32), (∀ (c : Inkproof.Scene.Command) (r : Inkproof.Scene.Rect), tess { layer := c.layer, color := c.color, shape := Inkproof.Scene.Shape.clipped r c.shape } = tess c) → ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (l : Inkproof.Scene.DisplayList), Inkproof.Gpu.Tile.cmds tess (Inkproof.Gpu.viewTile w h v plot l) = List.map (fun c => Inkproof.Gpu.Words.ofList (tess c)) l.paintOrder
 theorem Inkproof.Gpu.viewTile_list : ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (l : Inkproof.Scene.DisplayList), (Inkproof.Gpu.viewTile w h v plot l).list = v.clip l
 theorem Inkproof.Gpu.viewTile_offset : ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (l : Inkproof.Scene.DisplayList), (Inkproof.Gpu.viewTile w h v plot l).offset = [(Inkproof.Gpu.ratToFloat32 ((Inkproof.Gpu.pixelX w).comp (Inkproof.Gpu.viewX v plot)).offset).toBits, (Inkproof.Gpu.ratToFloat32 ((Inkproof.Gpu.pixelY h).comp (Inkproof.Gpu.viewY v plot)).offset).toBits]
 theorem Inkproof.Gpu.viewTile_scissor : ∀ (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (l : Inkproof.Scene.DisplayList), (Inkproof.Gpu.viewTile w h v plot l).scissor = Inkproof.Gpu.viewScissor w h v plot
@@ -684,5 +709,5 @@ theorem Inkproof.Gpu.webglBody_createBuffer : Inkproof.Gpu.webglBody "createBuff
 theorem Inkproof.Gpu.webglBody_createProgram : Inkproof.Gpu.webglBody "createProgram" = ["s.programs.set(a[0], buildProgram(gl));"]
 theorem Inkproof.Gpu.webglBody_unknown : ∀ (n : String), ¬n ∈ ["createBuffer", "bufferData", "deleteBuffer", "useProgram", "uniform", "draw", "clear", "createProgram", "scissor"] → Inkproof.Gpu.webglBody n = []
 theorem Inkproof.Gpu.webglBody_useProgram : Inkproof.Gpu.webglBody "useProgram" = ["s.current = s.programs.get(a[0]);", "gl.useProgram(s.current.program);", "gl.enable(gl.BLEND);", "gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);"]
-def Inkproof.Gpu.wordsEq : List (List UInt32) → List (List UInt32) → Bool
-theorem Inkproof.Gpu.wordsEq_eq : ∀ (a b : List (List UInt32)), Inkproof.Gpu.wordsEq a b = Decidable.decide (a = b)
+def Inkproof.Gpu.wordsEq : List Inkproof.Gpu.Words → List Inkproof.Gpu.Words → Bool
+theorem Inkproof.Gpu.wordsEq_eq : ∀ (a b : List Inkproof.Gpu.Words), Inkproof.Gpu.wordsEq a b = Decidable.decide (a = b)

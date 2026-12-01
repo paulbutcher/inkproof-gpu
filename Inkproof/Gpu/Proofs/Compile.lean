@@ -9,24 +9,24 @@ namespace Inkproof.Gpu
 
 /-- One draw as the GPU performs it: the buffer's contents, the vertex count and the state in force. -/
 structure Draw where
-  words : List UInt32
+  words : Words
   count : Nat
   state : State
 
 /-- An abstract GPU: buffer contents by handle, the uniforms and scissor in force, and the draws so far. -/
 structure Gpu where
-  buffers : Nat → Option (List UInt32)
+  buffers : Nat → Option Words
   state : State
   log : List Draw
 
 def Gpu.empty : Gpu := ⟨fun _ => none, ⟨[], [], [], [], [], 0, [], {}⟩, []⟩
 
-def Gpu.set (g : Gpu) (h : Nat) (v : Option (List UInt32)) : Gpu :=
+def Gpu.set (g : Gpu) (h : Nat) (v : Option Words) : Gpu :=
   { g with buffers := fun k => if k = h then v else g.buffers k }
 
 /-- Drawing, or uploading to, a buffer that does not exist does nothing. -/
 def Gpu.step (g : Gpu) : Op → Gpu
-  | .create h => g.set h (some [])
+  | .create h => g.set h (some (Words.ofList []))
   | .upload h ws => if (g.buffers h).isSome then g.set h (some ws) else g
   | .delete h => g.set h none
   | .uniform k ws => { g with state := g.state.set k ws }
@@ -64,7 +64,7 @@ private theorem Gpu.run_setup (g : Gpu) (ops : List Op) (h : ∀ o ∈ ops, o.Is
     refine ⟨this.1.trans ?_, this.2.trans ?_⟩ <;>
     cases o <;> simp_all [Op.IsSetup, Gpu.step, Gpu.set] <;> split <;> rfl
 
-private theorem uploads_setup (b : Nat) (ws : List (List UInt32)) : ∀ o ∈ uploads b ws, o.IsSetup := by
+private theorem uploads_setup (b : Nat) (ws : List Words) : ∀ o ∈ uploads b ws, o.IsSetup := by
   induction ws generalizing b with
   | nil => simp [uploads]
   | cons w ws ih =>
@@ -95,7 +95,7 @@ private theorem uploads_not_upload_free (b n : Nat) : ∀ o ∈ deletes b n, ¬ 
     · simp [Op.IsUpload]
     · exact ih _ o ho
 
-private theorem run_uploads_out (g : Gpu) (b : Nat) (ws : List (List UInt32)) (k : Nat)
+private theorem run_uploads_out (g : Gpu) (b : Nat) (ws : List Words) (k : Nat)
     (hk : k < b ∨ b + ws.length ≤ k) : (g.run (uploads b ws)).buffers k = g.buffers k := by
   induction ws generalizing b g with
   | nil => simp [uploads]
@@ -106,7 +106,7 @@ private theorem run_uploads_out (g : Gpu) (b : Nat) (ws : List (List UInt32)) (k
     have : k ≠ b := by omega
     simp [Gpu.step, Gpu.set, this]
 
-private theorem run_uploads_in (g : Gpu) (b : Nat) (ws : List (List UInt32)) (i : Nat)
+private theorem run_uploads_in (g : Gpu) (b : Nat) (ws : List Words) (i : Nat)
     (hi : i < ws.length) : (g.run (uploads b ws)).buffers (b + i) = ws[i]? := by
   induction ws generalizing b g i with
   | nil => simp at hi
@@ -144,14 +144,14 @@ private theorem run_deletes_flatMap_out (g : Gpu) (l : List Entry) (k : Nat)
 
 def Item.toDraw (i : Item) : Draw := Draw.mk i.words (i.words.length / i.state.stride) i.state
 
-private theorem itemsOf_map (h : Nat) (ps : List (List UInt32 × State)) :
+private theorem itemsOf_map (h : Nat) (ps : List (Words × State)) :
     (itemsOf h ps).map Item.toDraw = ps.map fun p => Draw.mk p.1 (p.1.length / p.2.stride) p.2 := by
   induction ps generalizing h with
   | nil => simp [itemsOf]
   | cons c cs ih => obtain ⟨w, u⟩ := c; simp [itemsOf, ih, Item.toDraw]
 
 theorem Tile.items_eq (tess : Scene.Command → List UInt32) (t : Tile) (hs : t.Sound tess) :
-    t.items tess = t.list.paintOrder.map fun c => (tess c, t.stateOf c) := by
+    t.items tess = t.list.paintOrder.map fun c => (Words.ofList (tess c), t.stateOf c) := by
   unfold Tile.Sound at hs
   simp only [Tile.items, hs]
   generalize t.list.paintOrder = l
@@ -170,7 +170,7 @@ private theorem items_cmds (tess : Scene.Command → List UInt32) (t : Tile) (hs
 tile's transform, its colour and its clip. -/
 def frameDraws (tess : Scene.Command → List UInt32) (tiles : List Tile) : List Draw :=
   tiles.flatMap fun t => t.list.paintOrder.map fun c =>
-    Draw.mk (tess c) ((tess c).length / (t.stateOf c).stride) (t.stateOf c)
+    Draw.mk (Words.ofList (tess c)) ((tess c).length / (t.stateOf c).stride) (t.stateOf c)
 
 /-- The buffers the cache claims are resident hold what it says, and its handles are disjoint and
 below `next`. -/
@@ -193,7 +193,7 @@ def Stage.Inv (s : Stage) (g : Gpu) : Prop :=
   (∀ i ∈ s.items, i.handle < s.cache.next ∧ (g.run s.ops).buffers i.handle = some i.words) ∧
   ∀ o ∈ s.ops, o.IsSetup
 
-private theorem itemsOf_ok (g : Gpu) (ps : List (List UInt32 × State)) (h : Nat)
+private theorem itemsOf_ok (g : Gpu) (ps : List (Words × State)) (h : Nat)
     (hg : ∀ j, j < ps.length → g.buffers (h + j) = (ps.map Prod.fst)[j]?) :
     ∀ i ∈ itemsOf h ps, ∃ j, j < ps.length ∧ i.handle = h + j ∧ g.buffers i.handle = some i.words := by
   induction ps generalizing h with
@@ -387,7 +387,7 @@ private theorem run_draws (g : Gpu) (prev : Option Gradient) (L : List Item)
     refine ⟨by rw [this.1]; simp [Item.toDraw], this.2⟩
 
 private theorem compile_eq (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) :
+    (keep : List (List Words)) (tiles : List Tile) :
     ∃ s : Stage, s = tiles.foldl (stageTile tess)
       ⟨{ c with entries := c.entries.filter fun e =>
           keep.any (fun ws => wordsEq e.words ws) || tiles.any fun t => wordsEq e.words (t.cmds tess) },
@@ -399,7 +399,7 @@ private theorem compile_eq (tess : Scene.Command → List UInt32) (c : Cache)
 
 /-- A frame deletes the buffers neither a tile nor `keep` uses, stages each tile in order, and draws what the stages collected. -/
 theorem compileKeeping_eq (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) :
+    (keep : List (List Words)) (tiles : List Tile) :
     compileKeeping tess c keep tiles =
       let used (e : Entry) : Bool :=
         keep.any (fun ws => wordsEq e.words ws) || tiles.any fun t => wordsEq e.words (t.cmds tess)
@@ -410,7 +410,7 @@ theorem compileKeeping_eq (tess : Scene.Command → List UInt32) (c : Cache)
   rfl
 
 private theorem initial_inv (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) (g : Gpu)
+    (keep : List (List Words)) (tiles : List Tile) (g : Gpu)
     (hv : c.Valid g) :
     (Stage.mk
       { c with entries := c.entries.filter fun e =>
@@ -441,7 +441,7 @@ private theorem initial_inv (tess : Scene.Command → List UInt32) (c : Cache)
 /-- Running a frame from any GPU the cache is valid for performs the draws of the display lists
 in paint order, and leaves the cache valid for the GPU it produces. Buffers in `keep` stay resident. -/
 theorem compileKeeping_log (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) (g : Gpu)
+    (keep : List (List Words)) (tiles : List Tile) (g : Gpu)
     (hsound : ∀ t ∈ tiles, t.Sound tess) (hv : c.Valid g) :
     (g.run (compileKeeping tess c keep tiles).2).log = g.log ++ frameDraws tess tiles ∧
     (compileKeeping tess c keep tiles).1.Valid (g.run (compileKeeping tess c keep tiles).2) := by
@@ -497,7 +497,7 @@ private theorem foldl_entries (tess : Scene.Command → List UInt32) :
 
 /-- After a frame, every tile of it is cached. -/
 theorem compileKeeping_cache_cached (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) :
+    (keep : List (List Words)) (tiles : List Tile) :
     ∀ t ∈ tiles, t.Cached tess (compileKeeping tess c keep tiles).1 := by
   obtain ⟨s, hs, hc⟩ := compile_eq tess c keep tiles
   rw [hc]
@@ -506,7 +506,7 @@ theorem compileKeeping_cache_cached (tess : Scene.Command → List UInt32) (c : 
 
 /-- A buffer of the cache whose words are in `keep` survives a frame whatever its tiles. -/
 theorem compileKeeping_kept (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) (e : Entry) (he : e ∈ c.entries)
+    (keep : List (List Words)) (tiles : List Tile) (e : Entry) (he : e ∈ c.entries)
     (hk : e.words ∈ keep) : e ∈ (compileKeeping tess c keep tiles).1.entries := by
   obtain ⟨s, hs, hc⟩ := compile_eq tess c keep tiles
   rw [hc]
@@ -530,7 +530,7 @@ theorem cached_eq_fresh (tess : Scene.Command → List UInt32) (c : Cache) (tile
 /-- When every tile is cached, a frame creates and uploads nothing: it is uniform updates, draws and
 deletions of buffers no tile needs. -/
 theorem compileKeeping_cached (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile)
+    (keep : List (List Words)) (tiles : List Tile)
     (h : ∀ t ∈ tiles, t.Cached tess c) : ∀ o ∈ (compileKeeping tess c keep tiles).2, ¬ o.IsUpload := by
   obtain ⟨s, hs, hc⟩ := compile_eq tess c keep tiles
   rw [hc]
@@ -590,15 +590,15 @@ theorem Op.toCmd_wellFormed (o : Op)
     (h : (∀ h ws, o = .upload h ws → ws.length < UInt32.size) ∧
       (∀ k ws, o = .uniform k ws → ws.length < UInt32.size) ∧
       ∀ ws, o = .scissor ws → ws.length < UInt32.size) : o.toCmd.WellFormed := by
-  cases o <;> simp_all [Op.toCmd, Cmd.WellFormed, specOf, specs, ArgsFit, Arg.Fits]
+  cases o <;> simp_all [Op.toCmd, Cmd.WellFormed, specOf, specs, ArgsFit, Arg.Fits, Words.length_toList]
 
 theorem compileCmds_eq (tess : Scene.Command → List UInt32) (c : Cache) (tiles : List Tile) :
     compileCmds tess c tiles = ((compile tess c tiles).1, (compile tess c tiles).2.map Op.toCmd) := rfl
 
 @[simp] theorem Op.toCmd_create (h : Nat) : (Op.create h).toCmd = ⟨0, [.u32 h.toUInt32]⟩ := rfl
 
-@[simp] theorem Op.toCmd_upload (h : Nat) (ws : List UInt32) :
-    (Op.upload h ws).toCmd = ⟨1, [.u32 h.toUInt32, .words ws]⟩ := rfl
+@[simp] theorem Op.toCmd_upload (h : Nat) (ws : Words) :
+    (Op.upload h ws).toCmd = ⟨1, [.u32 h.toUInt32, .words ws.toList]⟩ := rfl
 
 @[simp] theorem Op.toCmd_delete (h : Nat) : (Op.delete h).toCmd = ⟨2, [.u32 h.toUInt32]⟩ := rfl
 
@@ -611,7 +611,7 @@ theorem compileCmds_eq (tess : Scene.Command → List UInt32) (c : Cache) (tiles
     (Op.draw h n w).toCmd = ⟨5, [.u32 h.toUInt32, .u32 n.toUInt32, .u32 w.toUInt32]⟩ := rfl
 
 theorem Tile.cmds_eq (tess : Scene.Command → List UInt32) (t : Tile) (h : t.words = none) :
-    t.cmds tess = t.list.paintOrder.map tess := by simp [Tile.cmds, h]
+    t.cmds tess = t.list.paintOrder.map fun c => Words.ofList (tess c) := by simp [Tile.cmds, h]
 
 /-- A tile that holds no words is sound. -/
 theorem Tile.sound_of_words_none (tess : Scene.Command → List UInt32) (t : Tile) (h : t.words = none) :
@@ -846,7 +846,7 @@ private theorem run_tileDraws (tess : Scene.Command → List UInt32) :
 
 /-- Running the setup of a frame and then each tile's draws, from any GPU the cache is valid for, performs the draws of the tiles in paint order, as `compileKeeping` does, and leaves the cache valid. The draws of a tile are those of `tileDraws` from the handle `compileSetup` gives, so a frame may build them, or reuse them, tile by tile. -/
 theorem compileSetup_log (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) (g : Gpu)
+    (keep : List (List Words)) (tiles : List Tile) (g : Gpu)
     (hsound : ∀ t ∈ tiles, t.Sound tess) (hv : c.Valid g) :
     let r := compileSetup c keep (tiles.map (·.cmds tess))
     (g.run (r.2.1 ++ (tiles.zip r.2.2).flatMap fun p => tileDraws tess p.1 p.2)).log =
@@ -877,13 +877,13 @@ theorem compileSetup_log (tess : Scene.Command → List UInt32) (c : Cache)
   rw [← hmap]
 
 /-- A cached entry holding the words is reused where it is. -/
-theorem stageWords_some (c : Cache) (ops : List Op) (cs : List (List UInt32)) (e : Entry)
+theorem stageWords_some (c : Cache) (ops : List Op) (cs : List Words) (e : Entry)
     (h : c.entries.find? (fun e => decide (e.words = cs)) = some e) :
     stageWords c ops cs = (c, ops, e.base) := by
   simp [stageWords, h]
 
 /-- Words no entry holds are uploaded after the cache's last handle. -/
-theorem stageWords_none (c : Cache) (ops : List Op) (cs : List (List UInt32))
+theorem stageWords_none (c : Cache) (ops : List Op) (cs : List Words)
     (h : c.entries.find? (fun e => decide (e.words = cs)) = none) :
     stageWords c ops cs =
       ({ entries := c.entries ++ [⟨cs, c.next⟩], next := c.next + cs.length }, ops ++ uploads c.next cs, c.next) := by
@@ -891,7 +891,7 @@ theorem stageWords_none (c : Cache) (ops : List Op) (cs : List (List UInt32))
 
 @[simp] theorem stageAll_nil (c : Cache) (ops : List Op) : stageAll c ops [] = (c, ops, []) := rfl
 
-theorem stageAll_cons (c : Cache) (ops : List Op) (cs : List (List UInt32)) (rest : List (List (List UInt32))) :
+theorem stageAll_cons (c : Cache) (ops : List Op) (cs : List Words) (rest : List (List Words)) :
     stageAll c ops (cs :: rest) =
       ((stageAll (stageWords c ops cs).1 (stageWords c ops cs).2.1 rest).1,
         (stageAll (stageWords c ops cs).1 (stageWords c ops cs).2.1 rest).2.1,
@@ -903,7 +903,7 @@ theorem stageAll_cons (c : Cache) (ops : List Op) (cs : List (List UInt32)) (res
 @[simp] theorem itemsFor_cons (tess : Scene.Command → List UInt32) (t : Tile) (ts : List Tile) (b : Nat)
     (bs : List Nat) : itemsFor tess (t :: ts) (b :: bs) = itemsOf b (t.items tess) ++ itemsFor tess ts bs := rfl
 
-theorem stageAll_length (c : Cache) (ops : List Op) (cmdss : List (List (List UInt32))) :
+theorem stageAll_length (c : Cache) (ops : List Op) (cmdss : List (List Words)) :
     (stageAll c ops cmdss).2.2.length = cmdss.length := by
   induction cmdss generalizing c ops with
   | nil => simp [stageAll]
@@ -911,7 +911,7 @@ theorem stageAll_length (c : Cache) (ops : List Op) (cmdss : List (List (List UI
 
 /-- The cache after the setup of a frame is the one `compileKeeping` leaves. -/
 theorem compileSetup_cache (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) :
+    (keep : List (List Words)) (tiles : List Tile) :
     (compileSetup c keep (tiles.map (·.cmds tess))).1 = (compileKeeping tess c keep tiles).1 := by
   have h := foldl_stage_eq tess tiles
     ⟨{ c with entries := c.entries.filter fun e =>

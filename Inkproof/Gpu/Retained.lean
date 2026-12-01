@@ -14,24 +14,11 @@ structure Piece where
 def Piece.ofCmds (cs : List Cmd) : Piece :=
   ⟨cs.length, ⟨(cs.flatMap Cmd.encode).toArray⟩⟩
 
-private def pushLe32 (b : ByteArray) (n : UInt32) : ByteArray :=
-  (((b.push (UInt8.ofNat n.toNat)).push (UInt8.ofNat (n.toNat / 256))).push
-    (UInt8.ofNat (n.toNat / 65536))).push (UInt8.ofNat (n.toNat / 16777216))
-
 private def pushArg (b : ByteArray) : Arg → ByteArray
   | .u32 n => pushLe32 b n
   | .words ws => ws.foldl pushLe32 (pushLe32 b ws.length.toUInt32)
 
 private def pushCmd (b : ByteArray) (c : Cmd) : ByteArray := c.args.foldl pushArg (b.push c.op)
-
-private theorem pushLe32_data (b : ByteArray) (n : UInt32) : (pushLe32 b n).data.toList = b.data.toList ++ le32 n := by
-  simp [pushLe32, le32, ByteArray.push]
-
-private theorem foldl_pushLe32_data (ws : List UInt32) (b : ByteArray) :
-    (ws.foldl pushLe32 b).data.toList = b.data.toList ++ ws.flatMap le32 := by
-  induction ws generalizing b with
-  | nil => simp
-  | cons w ws ih => simp [ih, pushLe32_data]
 
 private theorem pushArg_data (b : ByteArray) (a : Arg) : (pushArg b a).data.toList = b.data.toList ++ a.encode := by
   cases a with
@@ -64,9 +51,91 @@ private def ofCmdsBytes (cs : List Cmd) : Piece := ⟨cs.length, cs.foldl pushCm
   apply Array.ext'
   simpa using h.symm
 
+/-- The wire form of an operation written onto `b`, an upload copying the bytes of its words. -/
+private def pushOp (b : ByteArray) : Op → ByteArray
+  | .upload h w => (pushLe32 (pushLe32 (b.push 1) h.toUInt32) w.length.toUInt32) ++ w.bytes
+  | o => pushCmd b o.toCmd
+
+private theorem pushOp_data (b : ByteArray) (o : Op) : (pushOp b o).data.toList = b.data.toList ++ o.toCmd.encode := by
+  cases o with
+  | upload h w =>
+    simp [pushOp, Op.toCmd, Cmd.encode, encodeArgs, Arg.encode, pushLe32_data, Words.length_toList,
+      Words.flatMap_toList, ByteArray.data_append, ByteArray.push]
+  | _ => simp [pushOp, pushCmd_data]
+
 /-- The buffer of the pieces in order, as `encode` gives it for their commands. -/
 def Piece.join (ps : List Piece) : ByteArray :=
   ⟨(le32 (ps.map Piece.count).sum.toUInt32).toArray⟩ ++ ps.foldl (fun b p => b ++ p.body) ByteArray.empty
+
+private def Piece.joinFast (ps : List Piece) : ByteArray :=
+  ps.foldl (fun b p => b ++ p.body)
+    (pushLe32 (ByteArray.emptyWithCapacity (ps.foldl (fun n p => n + p.body.size) 4)) (ps.map Piece.count).sum.toUInt32)
+
+/-- Appended onto one array of the size of all the pieces, not onto a growing one and then copied. -/
+@[csimp] private theorem Piece.join_eq_joinFast : @Piece.join = @Piece.joinFast := by
+  funext ps
+  have key : ∀ (l : List Piece) (b : ByteArray),
+      (l.foldl (fun b p => b ++ p.body) b).data = b.data ++ (l.foldl (fun b p => b ++ p.body) ByteArray.empty).data := by
+    intro l
+    induction l with
+    | nil => intro b; simp
+    | cons p l ih =>
+      intro b
+      simp only [List.foldl_cons]
+      rw [ih (b ++ p.body), ih (ByteArray.empty ++ p.body)]
+      simp [ByteArray.data_append, Array.append_assoc]
+  have h0 : (pushLe32 (ByteArray.emptyWithCapacity (ps.foldl (fun n p => n + p.body.size) 4))
+      (ps.map Piece.count).sum.toUInt32).data = (le32 (ps.map Piece.count).sum.toUInt32).toArray := by
+    apply Array.ext'
+    have e : (ByteArray.emptyWithCapacity (ps.foldl (fun n p => n + p.body.size) 4)).data.toList = [] := rfl
+    have := pushLe32_data (ByteArray.emptyWithCapacity (ps.foldl (fun n p => n + p.body.size) 4))
+      (ps.map Piece.count).sum.toUInt32
+    rw [e, List.nil_append] at this
+    simpa using this
+  simp only [Piece.join, Piece.joinFast]
+  apply ByteArray.ext
+  rw [key, h0, ByteArray.data_append]
+
+private theorem foldAppend_toList (l : List Piece) (b : ByteArray) :
+    (l.foldl (fun b p => b ++ p.body) b).data.toList = b.data.toList ++ l.flatMap fun p => p.body.data.toList := by
+  induction l generalizing b with
+  | nil => simp
+  | cons p l ih => simp [ih, ByteArray.data_append]
+
+/-- The buffer of the pieces `ps` after the commands `head` and then `ops`, written onto one array of the size of all of it, so that a frame of many large uploads is never held twice. -/
+def Piece.joinWith (head : List Cmd) (ops : List Op) (ps : List Piece) : ByteArray :=
+  let room := ps.foldl (fun n p => n + p.body.size)
+    (ops.foldl (fun n o => n + match o with | .upload _ w => w.bytes.size + 16 | _ => 16) (16 * head.length + 4))
+  let b := pushLe32 (ByteArray.emptyWithCapacity room)
+    (head.length + ops.length + (ps.map Piece.count).sum).toUInt32
+  ps.foldl (fun b p => b ++ p.body) (ops.foldl pushOp (head.foldl pushCmd b))
+
+theorem Piece.joinWith_eq (head : List Cmd) (ops : List Op) (ps : List Piece) :
+    Piece.joinWith head ops ps = Piece.join (Piece.ofCmds (head ++ ops.map Op.toCmd) :: ps) := by
+  have key : ∀ (cs : List Cmd) (b : ByteArray),
+      (cs.foldl pushCmd b).data.toList = b.data.toList ++ cs.flatMap Cmd.encode := by
+    intro cs
+    induction cs with
+    | nil => intro b; simp
+    | cons c cs ih => intro b; simp [ih, pushCmd_data]
+  have key2 : ∀ (os : List Op) (b : ByteArray),
+      (os.foldl pushOp b).data.toList = b.data.toList ++ (os.map Op.toCmd).flatMap Cmd.encode := by
+    intro os
+    induction os with
+    | nil => intro b; simp
+    | cons o os ih => intro b; simp [ih, pushOp_data]
+  have h0 := pushLe32_data (ByteArray.emptyWithCapacity
+    (ps.foldl (fun n p => n + p.body.size)
+      (ops.foldl (fun n o => n + match o with | .upload _ w => w.bytes.size + 16 | _ => 16) (16 * head.length + 4))))
+    (head.length + ops.length + (ps.map Piece.count).sum).toUInt32
+  have e : ∀ n, (ByteArray.emptyWithCapacity n).data.toList = [] := fun _ => rfl
+  rw [e, List.nil_append] at h0
+  unfold Piece.joinWith Piece.join
+  apply ByteArray.ext
+  apply Array.ext'
+  rw [foldAppend_toList, key2, key, h0]
+  simp only [ByteArray.data_append, Array.toList_append, foldAppend_toList]
+  simp [Piece.ofCmds, List.flatMap_append, Nat.add_assoc]
 
 theorem Piece.join_ofCmds (css : List (List Cmd)) :
     Piece.join (css.map Piece.ofCmds) = ⟨(encode css.flatten).toArray⟩ := by
@@ -184,7 +253,7 @@ def retainedFrame (tess : Scene.Command → List UInt32) (r : Retained) (key : T
   let kept := r.streams.filter fun o =>
     s.1.entries.any (·.base == o.base) && !used.any fun n => n.base == o.base && n.layer.same o.layer
   (⟨s.1, used ++ kept⟩,
-    Piece.join (Piece.ofCmds (head ++ s.2.1.map Op.toCmd) :: pieces))
+    Piece.joinWith head s.2.1 pieces)
 
 /-- The wire bytes of one frame of `layers` in device pixels on a `w` by `h` target cleared to `bg`, as `strokeLayersFrame` draws them. A layer `r` holds the draws of is recognised by identity and replayed, so the frame costs time in the number of layers, not their commands, once a layer has been drawn under the same `w` and `h`. -/
 def strokeLayersBytes (r : Retained) (fresh : Bool) (w h : Nat) (layers held : List Layer)

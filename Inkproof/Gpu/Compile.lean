@@ -3,7 +3,7 @@ Copyright (c) 2026 Paul Butcher. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 import Inkproof.Gpu.Gradient
-import Inkproof.Gpu.Wire
+import Inkproof.Gpu.Words
 import Inkproof.Scene.Clip
 import Inkproof.Scene.PaintOrder
 
@@ -12,7 +12,7 @@ namespace Inkproof.Gpu
 /-- A GPU operation with its handles as natural numbers; `Op.toCmd` gives the wire command. -/
 inductive Op where
   | create (h : Nat)
-  | upload (h : Nat) (ws : List UInt32)
+  | upload (h : Nat) (ws : Words)
   | delete (h : Nat)
   | uniform (k : Nat) (ws : List UInt32)
   | scissor (ws : List UInt32)
@@ -22,7 +22,7 @@ inductive Op where
 /-- The wire command for an operation. Handles are taken modulo `2 ^ 32`. -/
 def Op.toCmd : Op → Cmd
   | .create h => ⟨0, [.u32 h.toUInt32]⟩
-  | .upload h ws => ⟨1, [.u32 h.toUInt32, .words ws]⟩
+  | .upload h ws => ⟨1, [.u32 h.toUInt32, .words ws.toList]⟩
   | .delete h => ⟨2, [.u32 h.toUInt32]⟩
   | .uniform k ws => ⟨4, [.u32 k.toUInt32, .words ws]⟩
   | .scissor ws => ⟨8, [.words ws]⟩
@@ -80,7 +80,7 @@ structure Tile where
   size : Scene.Shape → List UInt32
   scissor : Scene.Rect → List UInt32
   origin : Scene.Pt := ⟨0, 0⟩
-  words : Option (List (List UInt32)) := none
+  words : Option (List Words) := none
 
 /-- The state a command is drawn in. A command that is clipped to nothing, or whose shading the renderer cannot draw (`shadingState`), gets an empty scissor, which draws nothing. -/
 def Tile.stateOf (t : Tile) (c : Scene.Command) : State :=
@@ -94,29 +94,29 @@ def Tile.stateOf (t : Tile) (c : Scene.Command) : State :=
       | some (some r) => t.scissor r, g⟩
 
 /-- The vertex words of the commands of a tile, in the order they are painted: those it holds, or else those `tess` gives. -/
-def Tile.cmds (tess : Scene.Command → List UInt32) (t : Tile) : List (List UInt32) :=
+def Tile.cmds (tess : Scene.Command → List UInt32) (t : Tile) : List Words :=
   match t.words with
   | some ws => ws
-  | none => t.list.paintOrder.map tess
+  | none => t.list.paintOrder.map fun c => Words.ofList (tess c)
 
 /-- The vertex words and draw state of each command of a tile, in the order they are painted. -/
-def Tile.items (tess : Scene.Command → List UInt32) (t : Tile) : List (List UInt32 × State) :=
+def Tile.items (tess : Scene.Command → List UInt32) (t : Tile) : List (Words × State) :=
   (t.cmds tess).zip (t.list.paintOrder.map t.stateOf)
 
 /-- The words of a tile are those of its commands under `tess`. A tile that holds none is sound. -/
 def Tile.Sound (tess : Scene.Command → List UInt32) (t : Tile) : Prop :=
-  t.cmds tess = t.list.paintOrder.map tess
+  t.cmds tess = t.list.paintOrder.map fun c => Words.ofList (tess c)
 
 /-- Buffers `base`, `base + 1`, ... hold `words`, one buffer per command. -/
 structure Entry where
-  words : List (List UInt32)
+  words : List Words
   base : Nat
 
 /-- Equality of vertex words, constant time when both are the same object, which a retained layer's words are in every frame. -/
-def wordsEq (a b : List (List UInt32)) : Bool :=
+def wordsEq (a b : List Words) : Bool :=
   withPtrEq a b (fun _ => decide (a = b)) (by intro h; simp [h])
 
-@[simp] theorem wordsEq_eq (a b : List (List UInt32)) : wordsEq a b = decide (a = b) := rfl
+@[simp] theorem wordsEq_eq (a b : List Words) : wordsEq a b = decide (a = b) := rfl
 
 /-- The buffers resident on the GPU, and the first handle not yet used. -/
 structure Cache where
@@ -126,7 +126,7 @@ structure Cache where
 /-- A draw of one command: its buffer handle, vertex words and state. -/
 structure Item where
   handle : Nat
-  words : List UInt32
+  words : Words
   state : State
 
 /-- The operations that set the gradient uniforms to `g`, leaving out those whose words `prev`, the gradient the previous draw left in force, already holds; with no `prev`, all of them. -/
@@ -147,11 +147,11 @@ def itemsOps : Option Gradient → List Item → List Op
   | _, [] => []
   | prev, i :: L => i.ops prev ++ itemsOps (some i.state.grad) L
 
-def itemsOf : Nat → List (List UInt32 × State) → List Item
+def itemsOf : Nat → List (Words × State) → List Item
   | _, [] => []
   | h, (w, u) :: cs => ⟨h, w, u⟩ :: itemsOf (h + 1) cs
 
-def uploads : Nat → List (List UInt32) → List Op
+def uploads : Nat → List Words → List Op
   | _, [] => []
   | h, w :: ws => .create h :: .upload h w :: uploads (h + 1) ws
 
@@ -159,10 +159,10 @@ def deletes : Nat → Nat → List Op
   | _, 0 => []
   | h, n + 1 => .delete h :: deletes (h + 1) n
 
-private def itemsOfTR (h : Nat) (cs : List (List UInt32 × State)) : List Item :=
+private def itemsOfTR (h : Nat) (cs : List (Words × State)) : List Item :=
   (cs.foldl (fun (a : Nat × Array Item) (w, u) => (a.1 + 1, a.2.push ⟨a.1, w, u⟩)) (h, #[])).2.toList
 
-private theorem itemsOfTR_go (cs : List (List UInt32 × State)) (h : Nat) (acc : Array Item) :
+private theorem itemsOfTR_go (cs : List (Words × State)) (h : Nat) (acc : Array Item) :
     (cs.foldl (fun (a : Nat × Array Item) (w, u) => (a.1 + 1, a.2.push ⟨a.1, w, u⟩)) (h, acc)).2.toList =
       acc.toList ++ itemsOf h cs := by
   induction cs generalizing h acc with
@@ -190,11 +190,11 @@ private theorem itemsOpsTR_go (L : List Item) (prev : Option Gradient) (acc : Ar
   funext prev L
   simp [itemsOpsTR, itemsOpsTR_go]
 
-private def uploadsTR (h : Nat) (ws : List (List UInt32)) : List Op :=
+private def uploadsTR (h : Nat) (ws : List Words) : List Op :=
   (ws.foldl (fun (a : Nat × Array Op) w => (a.1 + 1, (a.2.push (.create a.1)).push (.upload a.1 w)))
     (h, #[])).2.toList
 
-private theorem uploadsTR_go (ws : List (List UInt32)) (h : Nat) (acc : Array Op) :
+private theorem uploadsTR_go (ws : List Words) (h : Nat) (acc : Array Op) :
     (ws.foldl (fun (a : Nat × Array Op) w => (a.1 + 1, (a.2.push (.create a.1)).push (.upload a.1 w)))
       (h, acc)).2.toList = acc.toList ++ uploads h ws := by
   induction ws generalizing h acc with
@@ -239,7 +239,7 @@ def stageTile (tess : Scene.Command → List UInt32) (s : Stage) (t : Tile) : St
       items := s.items ++ itemsOf s.cache.next (t.items tess) }
 
 /-- `Tile.items`, given the vertex words of the commands, which are those of `Tile.cmds`, so that they are built once. -/
-private def Tile.itemsFrom (cs : List (List UInt32)) (t : Tile) : List (List UInt32 × State) :=
+private def Tile.itemsFrom (cs : List Words) (t : Tile) : List (Words × State) :=
   (Array.zip cs.toArray (t.list.paintOrder.map t.stateOf).toArray).toList
 
 private theorem Tile.items_eq_itemsFrom (tess : Scene.Command → List UInt32) (t : Tile) :
@@ -247,7 +247,7 @@ private theorem Tile.items_eq_itemsFrom (tess : Scene.Command → List UInt32) (
   simp only [Tile.items, Tile.itemsFrom]
   rw [List.zip_toArray, List.toList_toArray]
 
-private def Tile.itemsTR (tess : Scene.Command → List UInt32) (t : Tile) : List (List UInt32 × State) :=
+private def Tile.itemsTR (tess : Scene.Command → List UInt32) (t : Tile) : List (Words × State) :=
   t.itemsFrom (t.cmds tess)
 
 /-- Constant stack for tiles of many commands, which `List.zip` does not give in the browser. -/
@@ -278,7 +278,7 @@ instance (tess : Scene.Command → List UInt32) (c : Cache) (t : Tile) : Decidab
 /-- One frame: delete the buffers no tile uses and `keep` does not hold, upload those of tiles not cached, then for each
 command of each tile in paint order set the state and draw. A buffer in `keep` stays resident undrawn, so that a later frame can draw it without uploading it again. -/
 def compileKeeping (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile) : Cache × List Op :=
+    (keep : List (List Words)) (tiles : List Tile) : Cache × List Op :=
   let used (e : Entry) : Bool :=
     keep.any (fun ws => wordsEq e.words ws) || tiles.any fun t => wordsEq e.words (t.cmds tess)
   let s := tiles.foldl (stageTile tess)
@@ -287,14 +287,14 @@ def compileKeeping (tess : Scene.Command → List UInt32) (c : Cache)
   (s.cache, s.ops ++ itemsOps none s.items)
 
 /-- The buffers of `cs`: the cached entry that holds them, or a new one uploaded after `ops`. Returns the cache, the operations and the handle of the first buffer. -/
-def stageWords (c : Cache) (ops : List Op) (cs : List (List UInt32)) : Cache × List Op × Nat :=
+def stageWords (c : Cache) (ops : List Op) (cs : List Words) : Cache × List Op × Nat :=
   match c.entries.find? fun e => wordsEq e.words cs with
   | some e => (c, ops, e.base)
   | none =>
     ({ entries := c.entries ++ [⟨cs, c.next⟩], next := c.next + cs.length }, ops ++ uploads c.next cs, c.next)
 
 /-- `stageWords` for each of `cmdss` in turn, with the handle of the first buffer of each. -/
-def stageAll : Cache → List Op → List (List (List UInt32)) → Cache × List Op × List Nat
+def stageAll : Cache → List Op → List (List Words) → Cache × List Op × List Nat
   | c, ops, [] => (c, ops, [])
   | c, ops, cs :: rest =>
     let r := stageWords c ops cs
@@ -302,7 +302,7 @@ def stageAll : Cache → List Op → List (List (List UInt32)) → Cache × List
     (q.1, q.2.1, r.2.2 :: q.2.2)
 
 /-- The setup of a frame of tiles whose vertex words are `cmdss`: delete the buffers neither they nor `keep` hold, upload those not cached. Returns the cache, those operations and the handle of the first buffer of each tile. The draws are not included, so a frame that has them already does not build them. -/
-def compileSetup (c : Cache) (keep cmdss : List (List (List UInt32))) : Cache × List Op × List Nat :=
+def compileSetup (c : Cache) (keep cmdss : List (List Words)) : Cache × List Op × List Nat :=
   let used (e : Entry) : Bool :=
     keep.any (fun ws => wordsEq e.words ws) || cmdss.any fun cs => wordsEq e.words cs
   stageAll { c with entries := c.entries.filter used }

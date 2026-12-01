@@ -106,7 +106,7 @@ theorem viewTile_size (w h : Nat) (v : View) (plot : Scene.Rect) (l : Scene.Disp
 theorem viewTile_cmds (tess : Scene.Command → List UInt32)
     (htess : ∀ (c : Scene.Command) (r : Scene.Rect), tess { c with shape := .clipped r c.shape } = tess c)
     (w h : Nat) (v : View) (plot : Scene.Rect) (l : Scene.DisplayList) :
-    (viewTile w h v plot l).cmds tess = l.paintOrder.map tess := by
+    (viewTile w h v plot l).cmds tess = (l.paintOrder.map fun c => Words.ofList (tess c)) := by
   simp only [Tile.cmds, viewTile, View.clip, Scene.DisplayList.paintOrder, Array.toList_map]
   rw [← List.map_mergeSort (f := fun c : Scene.Command =>
     ({ c with shape := .clipped ⟨v.x0, v.y0, v.x1, v.y1⟩ c.shape } : Scene.Command))
@@ -181,7 +181,7 @@ theorem pixelStrokeTile_eq (w h : Nat) (l : Scene.DisplayList) :
     pixelStrokeTile w h l = { pixelTile w h l with stride := 6, size := strokeSizeWords } := rfl
 
 theorem pixelStrokeTile_cmds (tess : Scene.Command → List UInt32) (w h : Nat)
-    (l : Scene.DisplayList) : (pixelStrokeTile w h l).cmds tess = l.paintOrder.map tess := rfl
+    (l : Scene.DisplayList) : (pixelStrokeTile w h l).cmds tess = (l.paintOrder.map fun c => Words.ofList (tess c)) := rfl
 
 private theorem overlay_data_cached (tess : Scene.Command → List UInt32)
     (htess : ∀ (c : Scene.Command) (r : Scene.Rect), tess { c with shape := .clipped r c.shape } = tess c)
@@ -274,7 +274,7 @@ theorem viewOverlayFrame_data_cached (tess : Scene.Command → List UInt32)
     (w' h' : Nat) (v' : View) (plot' : Scene.Rect) (overlay' : Scene.DisplayList) :
     ∀ o ∈ (compile tess (compile tess c [viewTile w h v plot list, pixelStrokeTile w h overlay]).1
       [viewTile w' h' v' plot' list, pixelStrokeTile w' h' overlay']).2,
-      o.IsUpload → ∃ b, o ∈ uploads b (overlay'.paintOrder.map tess) :=
+      o.IsUpload → ∃ b, o ∈ uploads b (overlay'.paintOrder.map fun c => Words.ofList (tess c)) :=
   compile_cached_head tess _ _ _ (overlay_data_cached tess htess c w h v plot list overlay w' h' v' plot')
 
 end Inkproof.Gpu
