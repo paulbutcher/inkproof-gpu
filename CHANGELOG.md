@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.28.0]
+
+- `strokeLayersSegments` and `viewLayersSegments` give a layered frame as segments whose concatenation is `strokeLayersBytes`'s and `viewLayersBytes`'s bytes, each upload's words shared with its layer, so the first frame of 600 series beside 600 MB of other data no longer runs a browser out of WebAssembly memory.
+
 ## [0.27.0]
 
 - A command's vertex words are held as `Words`, four bytes a word, in `Layer`, `Tile`, `Entry` and `Op.upload`, and a frame is written onto one array by `Piece.joinWith`, so the first frame of 600 series of 1840 envelope columns fits a browser's WebAssembly memory (`Layer.words`, `Entry.words`, `Tile.words` and `Op.upload` change type).
