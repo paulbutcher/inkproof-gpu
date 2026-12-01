@@ -419,5 +419,9 @@ def main (args : List String) : IO UInt32 :=
       let c : Inkproof.Scene.Command := ⟨0, .flat ⟨0, 0, 0, 255⟩, .strip 1 items⟩
       let ws := Inkproof.Gpu.tessellateStroke ⟨0, 0⟩ c
       check (ws.length > 100000) s!"{ws.length}"⟩,
+    ⟨"the words of a long upload are read back without deep recursion",
+      let n := 3000000
+      let w := Inkproof.Gpu.Words.ofList ((List.range n).map fun i => i.toUInt32)
+      check (w.toList.length == n) "length"⟩,
     ⟨"unknown opcode is rejected", check (decode (encode [⟨200, []⟩]) == none) "accepted"⟩
   ]

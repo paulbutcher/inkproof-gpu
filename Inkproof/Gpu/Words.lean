@@ -70,6 +70,38 @@ theorem Words.bytes_ofList (ws : List UInt32) : (Words.ofList ws).bytes.data.toL
 def Words.toList (w : Words) : List UInt32 :=
   ((decodeWords w.length w.bytes.data.toList).map Prod.fst).getD []
 
+private def decodeWordsAcc : Nat → List UInt8 → List UInt32 → Option (List UInt32 × List UInt8)
+  | 0, bs, acc => some (acc.reverse, bs)
+  | n + 1, bs, acc =>
+    match get32 bs with
+    | none => none
+    | some (w, r) => decodeWordsAcc n r (w :: acc)
+
+private theorem decodeWordsAcc_eq (n : Nat) :
+    ∀ (bs : List UInt8) (acc : List UInt32),
+      decodeWordsAcc n bs acc = (decodeWords n bs).map fun p => (acc.reverse ++ p.1, p.2) := by
+  induction n with
+  | zero => intro bs acc; simp [decodeWordsAcc, decodeWords]
+  | succ n ih =>
+    intro bs acc
+    cases h : get32 bs with
+    | none => simp [decodeWordsAcc, decodeWords, h]
+    | some p =>
+      obtain ⟨w, r⟩ := p
+      simp only [decodeWordsAcc, h]
+      rw [ih r (w :: acc)]
+      simp only [decodeWords, h]
+      rcases hd : decodeWords n r with _ | ⟨ws, r'⟩ <;> simp [hd]
+
+private def Words.toListFast (w : Words) : List UInt32 :=
+  ((decodeWordsAcc w.length w.bytes.data.toList []).map Prod.fst).getD []
+
+/-- The same words as `Words.toList`, in constant stack. -/
+@[csimp] private theorem Words.toList_eq_toListFast : @Words.toList = @Words.toListFast := by
+  funext w
+  simp only [Words.toList, Words.toListFast, decodeWordsAcc_eq]
+  cases decodeWords w.length w.bytes.data.toList <;> simp
+
 @[simp] theorem Words.toList_ofList (ws : List UInt32) : (Words.ofList ws).toList = ws := by
   have hl : (Words.ofList ws).length = ws.length := Words.length_ofList ws
   have := decodeWords_flatMap ws []

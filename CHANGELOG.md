@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.28.3]
+
+- `Words.toList` runs in constant stack, so a page that mounts no longer overflows the stack in a browser.
+
 ## [0.28.2]
 
 - With `GUILD_GPU=1` the test driver runs only the tests that need a real GPU, and `test/gpu-paths` lists what that suite depends on.
