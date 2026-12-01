@@ -14,6 +14,56 @@ structure Piece where
 def Piece.ofCmds (cs : List Cmd) : Piece :=
   ⟨cs.length, ⟨(cs.flatMap Cmd.encode).toArray⟩⟩
 
+private def pushLe32 (b : ByteArray) (n : UInt32) : ByteArray :=
+  (((b.push (UInt8.ofNat n.toNat)).push (UInt8.ofNat (n.toNat / 256))).push
+    (UInt8.ofNat (n.toNat / 65536))).push (UInt8.ofNat (n.toNat / 16777216))
+
+private def pushArg (b : ByteArray) : Arg → ByteArray
+  | .u32 n => pushLe32 b n
+  | .words ws => ws.foldl pushLe32 (pushLe32 b ws.length.toUInt32)
+
+private def pushCmd (b : ByteArray) (c : Cmd) : ByteArray := c.args.foldl pushArg (b.push c.op)
+
+private theorem pushLe32_data (b : ByteArray) (n : UInt32) : (pushLe32 b n).data.toList = b.data.toList ++ le32 n := by
+  simp [pushLe32, le32, ByteArray.push]
+
+private theorem foldl_pushLe32_data (ws : List UInt32) (b : ByteArray) :
+    (ws.foldl pushLe32 b).data.toList = b.data.toList ++ ws.flatMap le32 := by
+  induction ws generalizing b with
+  | nil => simp
+  | cons w ws ih => simp [ih, pushLe32_data]
+
+private theorem pushArg_data (b : ByteArray) (a : Arg) : (pushArg b a).data.toList = b.data.toList ++ a.encode := by
+  cases a with
+  | u32 n => simp [pushArg, Arg.encode, pushLe32_data]
+  | words ws => simp [pushArg, Arg.encode, foldl_pushLe32_data, pushLe32_data]
+
+private theorem pushCmd_data (b : ByteArray) (c : Cmd) : (pushCmd b c).data.toList = b.data.toList ++ c.encode := by
+  have : ∀ (as : List Arg) (b : ByteArray), (as.foldl pushArg b).data.toList = b.data.toList ++ encodeArgs as := by
+    intro as
+    induction as with
+    | nil => intro b; simp [encodeArgs]
+    | cons a as ih => intro b; simp [ih, pushArg_data, encodeArgs]
+  simp [pushCmd, this, Cmd.encode, ByteArray.push]
+
+private def ofCmdsBytes (cs : List Cmd) : Piece := ⟨cs.length, cs.foldl pushCmd ByteArray.empty⟩
+
+/-- Writing straight into a byte array, which holds a byte in one byte where a list of them holds it in sixteen, so that the pieces of a frame of many thousands of columns fit in the browser's memory. -/
+@[csimp] private theorem Piece.ofCmds_eq_ofCmdsBytes : @Piece.ofCmds = @ofCmdsBytes := by
+  funext cs
+  have key : ∀ (cs : List Cmd) (b : ByteArray),
+      (cs.foldl pushCmd b).data.toList = b.data.toList ++ cs.flatMap Cmd.encode := by
+    intro cs
+    induction cs with
+    | nil => intro b; simp
+    | cons c cs ih => intro b; simp [ih, pushCmd_data]
+  have h := key cs ByteArray.empty
+  simp only [Piece.ofCmds, ofCmdsBytes]
+  congr 1
+  apply ByteArray.ext
+  apply Array.ext'
+  simpa using h.symm
+
 /-- The buffer of the pieces in order, as `encode` gives it for their commands. -/
 def Piece.join (ps : List Piece) : ByteArray :=
   ⟨(le32 (ps.map Piece.count).sum.toUInt32).toArray⟩ ++ ps.foldl (fun b p => b ++ p.body) ByteArray.empty
