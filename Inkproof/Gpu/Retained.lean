@@ -143,6 +143,33 @@ private def segmentsOps (k : ByteArray → List ByteArray) : ByteArray → List 
     pushLe32 (pushLe32 (cur.push 1) h.toUInt32) w.length.toUInt32 :: w.bytes :: segmentsOps k ByteArray.empty os
   | cur, o :: os => segmentsOps k (pushCmd cur o.toCmd) os
 
+private def segmentsOpsAcc (k : ByteArray → List ByteArray) :
+    ByteArray → List Op → Array ByteArray → List ByteArray
+  | cur, [], acc => acc.toList ++ k cur
+  | cur, .upload h w :: os, acc =>
+    segmentsOpsAcc k ByteArray.empty os
+      ((acc.push (pushLe32 (pushLe32 (cur.push 1) h.toUInt32) w.length.toUInt32)).push w.bytes)
+  | cur, o :: os, acc => segmentsOpsAcc k (pushCmd cur o.toCmd) os acc
+
+private theorem segmentsOpsAcc_eq (k : ByteArray → List ByteArray) (os : List Op) :
+    ∀ (cur : ByteArray) (acc : Array ByteArray),
+      segmentsOpsAcc k cur os acc = acc.toList ++ segmentsOps k cur os := by
+  induction os with
+  | nil => intro cur acc; simp [segmentsOpsAcc, segmentsOps]
+  | cons o os ih =>
+    intro cur acc
+    cases o with
+    | upload h w => simp [segmentsOpsAcc, segmentsOps, ih]
+    | _ => simp [segmentsOpsAcc, segmentsOps, ih]
+
+/-- Constant stack in the number of uploads, which the browser needs. -/
+private def segmentsOpsTR (k : ByteArray → List ByteArray) (cur : ByteArray) (os : List Op) : List ByteArray :=
+  segmentsOpsAcc k cur os #[]
+
+@[csimp] private theorem segmentsOps_eq_segmentsOpsTR : @segmentsOps = @segmentsOpsTR := by
+  funext k cur os
+  simp [segmentsOpsTR, segmentsOpsAcc_eq]
+
 /-- The buffer of `Piece.joinWith head ops ps` as segments: the words of each upload are one, not copied, and the rest are written onto the segments between them. -/
 def Piece.segmentsWith (head : List Cmd) (ops : List Op) (ps : List Piece) : List ByteArray :=
   segmentsOps (fun cur => [ps.foldl (fun b p => b ++ p.body) cur])

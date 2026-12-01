@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.28.4]
+
+- `strokeLayersSegments` and `viewLayersSegments` run in constant stack in the number of layers and uploads, so a page of thousands of layers no longer overflows the stack in a browser.
+
 ## [0.28.3]
 
 - `Words.toList` runs in constant stack, so a page that mounts no longer overflows the stack in a browser.

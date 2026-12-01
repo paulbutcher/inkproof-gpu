@@ -301,6 +301,32 @@ def stageAll : Cache → List Op → List (List Words) → Cache × List Op × L
     let q := stageAll r.1 r.2.1 rest
     (q.1, q.2.1, r.2.2 :: q.2.2)
 
+private def stageAllTR (c : Cache) (ops : List Op) (cmdss : List (List Words)) : Cache × List Op × List Nat :=
+  let r := cmdss.foldl (fun (a : Cache × List Op × Array Nat) cs =>
+    let s := stageWords a.1 a.2.1 cs
+    (s.1, s.2.1, a.2.2.push s.2.2)) (c, ops, #[])
+  (r.1, r.2.1, r.2.2.toList)
+
+private theorem stageAllTR_go (cmdss : List (List Words)) :
+    ∀ (c : Cache) (ops : List Op) (acc : Array Nat),
+      (cmdss.foldl (fun (a : Cache × List Op × Array Nat) cs =>
+        let s := stageWords a.1 a.2.1 cs
+        (s.1, s.2.1, a.2.2.push s.2.2)) (c, ops, acc)) =
+        ((stageAll c ops cmdss).1, (stageAll c ops cmdss).2.1, acc ++ (stageAll c ops cmdss).2.2.toArray) := by
+  induction cmdss with
+  | nil => intro c ops acc; simp [stageAll]
+  | cons cs rest ih =>
+    intro c ops acc
+    simp only [List.foldl_cons, stageAll]
+    rw [ih]
+    simp [← Array.append_singleton, Array.append_assoc]
+
+/-- Constant stack for frames of many tiles, which the browser needs. -/
+@[csimp] private theorem stageAll_eq_stageAllTR : @stageAll = @stageAllTR := by
+  funext c ops cmdss
+  simp only [stageAllTR, stageAllTR_go]
+  simp
+
 /-- The setup of a frame of tiles whose vertex words are `cmdss`: delete the buffers neither they nor `keep` hold, upload those not cached. Returns the cache, those operations and the handle of the first buffer of each tile. The draws are not included, so a frame that has them already does not build them. -/
 def compileSetup (c : Cache) (keep cmdss : List (List Words)) : Cache × List Op × List Nat :=
   let used (e : Entry) : Bool :=

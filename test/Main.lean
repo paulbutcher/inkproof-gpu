@@ -423,5 +423,14 @@ def main (args : List String) : IO UInt32 :=
       let n := 3000000
       let w := Inkproof.Gpu.Words.ofList ((List.range n).map fun i => i.toUInt32)
       check (w.toList.length == n) "length"⟩,
+    ⟨"the setup of a million tiles is built without deep recursion",
+      let n := 1000000
+      let (_, _, hs) := Inkproof.Gpu.compileSetup {} [] (List.replicate n [])
+      check (hs.length == n) "length"⟩,
+    ⟨"the segments of a million uploads are built without deep recursion",
+      let n := 1000000
+      let w := Inkproof.Gpu.Words.ofList [1]
+      let segs := Inkproof.Gpu.Piece.segmentsWith [] ((List.range n).map fun i => Inkproof.Gpu.Op.upload i w) []
+      check (segs.length > n) "length"⟩,
     ⟨"unknown opcode is rejected", check (decode (encode [⟨200, []⟩]) == none) "accepted"⟩
   ]
