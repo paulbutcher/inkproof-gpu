@@ -105,6 +105,32 @@ console.log(JSON.stringify(px));"
   IO.eprint out.stderr
   return out.exitCode == 0 && out.stdout.trimAscii.toString == expected
 
+/-- Runs a frame after the context is lost and returns the message of the error `run` throws. -/
+def lostContextMessage (dir : System.FilePath) (cs : List Cmd) : IO (Option String) := do
+  IO.FS.writeFile (dir / "gpu.mjs") js
+  let bytes := ", ".intercalate ((encode cs).map (toString ·.toNat))
+  let script := s!"import \{ chromium } from \"playwright\";
+import \{ readFileSync } from \"node:fs\";
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.setContent(\"<canvas id=c width=16 height=16></canvas>\");
+const src = readFileSync(\"{dir / "gpu.mjs"}\", \"utf8\");
+const msg = await page.evaluate(async (\{ src, bytes }) => \{
+  const gpu = await import(URL.createObjectURL(new Blob([src], \{ type: \"text/javascript\" })));
+  const gl = document.getElementById(\"c\").getContext(\"webgl2\");
+  gl.getExtension(\"WEBGL_lose_context\").loseContext();
+  try \{ gpu.run(gl, gpu.newState(), new Uint8Array(bytes)); } catch (e) \{ return e.message; }
+  return null;
+}, \{ src, bytes: [{bytes}] });
+await browser.close();
+console.log(JSON.stringify(msg));"
+  let out ← IO.Process.output { cmd := "node", args := #["--input-type=module", "-e", script] }
+  IO.eprint out.stderr
+  if out.exitCode != 0 then return none
+  match Lean.Json.parse out.stdout with
+  | .ok (.str m) => return some m
+  | _ => return none
+
 /-- Runs the frame `frame` on a `w` by `h` canvas in headless Chromium and reads back every pixel as rows from the top, each pixel red, green, blue and alpha. -/
 def rendersBytes (dir : System.FilePath) (w h : Nat) (frame : ByteArray) :
     IO (Option (Array Nat)) := do
@@ -314,6 +340,11 @@ def main : IO UInt32 := do
     return ← fail "scissor excludes the centre"
   if !(← drawsTriangle dir (scissored triangle [4, 4, 8, 8]) "{\"px\":[255,0,0,255],\"err\":0,\"released\":true}") then
     return ← fail "scissor keeps the centre"
+  match ← lostContextMessage dir triangle with
+  | some m =>
+    if !(m.contains "context lost: true" && m.contains "createProgram") then
+      return ← fail s!"a run on a lost context reports why it failed, got: {m}"
+  | none => return ← fail "a run on a lost context throws"
   match ← renders dir 32 8 gradientList with
   | some px =>
     if !matchesModel gradientList 32 1 px then

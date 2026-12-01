@@ -184,11 +184,33 @@ export function releaseState(gl, s) {
   s.current = null;
 }
 
-export function run(gl, s, bytes) {
-  for (const { op, args: a } of decode(bytes)) {
-    switch (op) {
-" ++ run ++ "
+function describeFailure(gl, index, name, e) {
+  const codes = [];
+  let lost = \"unknown\";
+  try {
+    for (let i = 0; i < 8; i++) {
+      const c = gl.getError();
+      if (c === gl.NO_ERROR) break;
+      codes.push(c);
     }
+    lost = gl.isContextLost();
+  } catch (_) {}
+  const reason = e && e.message ? e.message : String(e);
+  return new Error(`command ${index} (${name}) failed: ${reason || \"no reason given\"}; gl errors: [${codes.join(\", \")}]; context lost: ${lost}`, { cause: e });
+}
+
+export function run(gl, s, bytes) {
+  const cmds = decode(bytes);
+  let index = 0;
+  try {
+    for (; index < cmds.length; index++) {
+      const { op, args: a } = cmds[index];
+      switch (op) {
+" ++ run ++ "
+      }
+    }
+  } catch (e) {
+    throw describeFailure(gl, index, cmds[index].name, e);
   }
 }
 "
