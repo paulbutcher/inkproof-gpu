@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.28.2]
+
+- With `GUILD_GPU=1` the test driver runs only the tests that need a real GPU, and `test/gpu-paths` lists what that suite depends on.
+
 ## [0.28.1]
 
 - A failure of `run` in the browser reports the command, the GL errors and whether the context was lost, rather than an empty message.
