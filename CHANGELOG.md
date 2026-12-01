@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.28.1]
+
+- A failure of `run` in the browser reports the command, the GL errors and whether the context was lost, rather than an empty message.
+
 ## [0.28.0]
 
 - `strokeLayersSegments` and `viewLayersSegments` give a layered frame as segments whose concatenation is `strokeLayersBytes`'s and `viewLayersBytes`'s bytes, each upload's words shared with its layer, so the first frame of 600 series beside 600 MB of other data no longer runs a browser out of WebAssembly memory.
