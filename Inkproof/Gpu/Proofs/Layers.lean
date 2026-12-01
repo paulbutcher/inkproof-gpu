@@ -8,7 +8,7 @@ namespace Inkproof.Gpu
 
 /-- The words of a layer are those of its commands under `tess`. -/
 def Layer.Sound (tess : Scene.Command → List UInt32) (l : Layer) : Prop :=
-  l.words = l.list.paintOrder.map tess
+  l.words = l.list.paintOrder.map fun c => Words.ofList (tess c)
 
 theorem Layer.build_sound (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) :
     (Layer.build tess list).Sound tess := rfl
@@ -20,7 +20,7 @@ theorem Layer.stroke_eq (list : Scene.DisplayList) :
     Layer.stroke list = Layer.build (tessellateStroke ⟨0, 0⟩) list := rfl
 
 theorem Layer.build_words (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) :
-    (Layer.build tess list).words = list.paintOrder.map tess := rfl
+    (Layer.build tess list).words = list.paintOrder.map fun c => Words.ofList (tess c) := rfl
 
 theorem Layer.pixelTile_cmds (tess : Scene.Command → List UInt32) (w h : Nat) (l : Layer) :
     (l.pixelTile w h).cmds tess = l.words := rfl
@@ -183,13 +183,13 @@ theorem frameDraws_concat {α : Type} (tess : Scene.Command → List UInt32) (ba
     frameDraws tess (as.map mk) =
       frameDraws tess [{ base with list := DisplayList.concat (as.map lst), words := none }] := by
   have hd : ∀ L : Scene.DisplayList, frameDraws tess [{ base with list := L, words := none }] =
-      L.paintOrder.map fun c => Draw.mk (tess c) ((tess c).length / (base.stateOf c).stride) (base.stateOf c) :=
+      L.paintOrder.map fun c => Draw.mk (Words.ofList (tess c)) ((tess c).length / (base.stateOf c).stride) (base.stateOf c) :=
     fun L => by
       simp only [frameDraws, List.flatMap_cons, List.flatMap_nil, List.append_nil]
       exact List.map_congr_left fun c _ => rfl
   have e : frameDraws tess (as.map mk) =
       as.flatMap fun a => (lst a).paintOrder.map fun c =>
-        Draw.mk (tess c) ((tess c).length / (base.stateOf c).stride) (base.stateOf c) := by
+        Draw.mk (Words.ofList (tess c)) ((tess c).length / (base.stateOf c).stride) (base.stateOf c) := by
     simp only [frameDraws, List.flatMap_map, hl, hst]
   rw [e, hd, paintOrder_concat _ h, List.map_flatMap, List.flatMap_map]
 

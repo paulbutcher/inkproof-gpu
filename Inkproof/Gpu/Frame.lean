@@ -136,11 +136,11 @@ def viewOverlayFrame (tess : Scene.Command → List UInt32) (c : Cache) (fresh :
 /-- A display list tessellated once. Its vertex words are kept with it, so a frame that draws it tessellates nothing and, while the cache holds its buffers, uploads nothing. -/
 structure Layer where
   list : Scene.DisplayList
-  words : List (List UInt32)
+  words : List Words
 
 /-- The layer of `list` whose words are `tess`'s, one per command in paint order. -/
 def Layer.build (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) : Layer :=
-  ⟨list, list.paintOrder.map tess⟩
+  ⟨list, list.paintOrder.map fun c => Words.ofList (tess c)⟩
 
 /-- The layer of `list` tessellated by `tessellateStroke`, as `strokeFrame` and `viewFrame` draw it. -/
 def Layer.stroke (list : Scene.DisplayList) : Layer :=

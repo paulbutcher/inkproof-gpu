@@ -94,11 +94,12 @@ theorem programHandle_eq : programHandle = 0 := rfl
 
 /-- The operation's word lists fit the wire's 32-bit length. -/
 def Op.Fits : Op → Prop
-  | .upload _ ws | .uniform _ ws | .scissor ws => ws.length < UInt32.size
+  | .upload _ ws => ws.length < UInt32.size
+  | .uniform _ ws | .scissor ws => ws.length < UInt32.size
   | _ => True
 
 private theorem Op.Fits.wellFormed {o : Op} (h : o.Fits) : o.toCmd.WellFormed := by
-  cases o <;> simp_all [Op.Fits, Op.toCmd, Cmd.WellFormed, specOf, specs, ArgsFit, Arg.Fits]
+  cases o <;> simp_all [Op.Fits, Op.toCmd, Cmd.WellFormed, specOf, specs, ArgsFit, Arg.Fits, Words.length_toList]
 
 private def Item.Fits (i : Item) : Prop :=
   i.state.slope.length < UInt32.size ∧ i.state.offset.length < UInt32.size ∧
@@ -110,7 +111,7 @@ private theorem itemsOf_fits (tess : Scene.Command → List UInt32) (t : Tile)
     (hs : t.slope.length < UInt32.size) (ho : t.offset.length < UInt32.size)
     (hz : ∀ s, (t.size s).length < UInt32.size) (hw : t.view.length < UInt32.size)
     (hc : ∀ r, (t.scissor r).length < UInt32.size) :
-    ∀ (b : Nat) (ps : List (List UInt32 × State)), (∀ p ∈ ps, ∃ c ∈ t.list.paintOrder, p = (tess c, t.stateOf c)) →
+    ∀ (b : Nat) (ps : List (Words × State)), (∀ p ∈ ps, ∃ c ∈ t.list.paintOrder, p = (Words.ofList (tess c), t.stateOf c)) →
       ∀ i ∈ itemsOf b ps, i.Fits := by
   intro b ps
   induction ps generalizing b with
@@ -136,13 +137,13 @@ private theorem itemsOf_fits (tess : Scene.Command → List UInt32) (t : Tile)
 
 /-- Every operation of a frame fits the wire when the vertex words of every command and the words of every tile do. -/
 theorem compileKeeping_fits (tess : Scene.Command → List UInt32) (c : Cache)
-    (keep : List (List (List UInt32))) (tiles : List Tile)
+    (keep : List (List Words)) (tiles : List Tile)
     (hsound : ∀ t ∈ tiles, t.Sound tess)
     (htess : ∀ x, (tess x).length < UInt32.size)
     (ht : ∀ t ∈ tiles, t.slope.length < UInt32.size ∧ t.offset.length < UInt32.size ∧
       (∀ s, (t.size s).length < UInt32.size) ∧ t.view.length < UInt32.size ∧ ∀ r, (t.scissor r).length < UInt32.size) :
     ∀ o ∈ (compileKeeping tess c keep tiles).2, o.Fits := by
-  have hup : ∀ (b : Nat) (ws : List (List UInt32)), (∀ w ∈ ws, w.length < UInt32.size) →
+  have hup : ∀ (b : Nat) (ws : List Words), (∀ w ∈ ws, w.length < UInt32.size) →
       ∀ o ∈ uploads b ws, o.Fits := by
     intro b ws
     induction ws generalizing b with
@@ -174,7 +175,7 @@ theorem compileKeeping_fits (tess : Scene.Command → List UInt32) (c : Cache)
     | cons t ts ih =>
       intro hts s h1 h2
       obtain ⟨hs, ho, hz, hw, hc⟩ := ht t (hts t (List.mem_cons_self ..))
-      have hps : ∀ p ∈ t.items tess, ∃ c ∈ t.list.paintOrder, p = (tess c, t.stateOf c) := by
+      have hps : ∀ p ∈ t.items tess, ∃ c ∈ t.list.paintOrder, p = (Words.ofList (tess c), t.stateOf c) := by
         intro p hp
         rw [Tile.items_eq tess t (hsound t (hts t (List.mem_cons_self ..)))] at hp
         simp only [List.mem_map] at hp
@@ -185,7 +186,7 @@ theorem compileKeeping_fits (tess : Scene.Command → List UInt32) (c : Cache)
         rw [hsound t (hts t (List.mem_cons_self ..))] at hw
         simp only [List.mem_map] at hw
         obtain ⟨x, _, rfl⟩ := hw
-        exact htess x
+        simpa using htess x
       simp only [List.foldl_cons]
       refine ih (fun t' h' => hts t' (List.mem_cons_of_mem _ h')) _ ?_ ?_
       · unfold stageTile
