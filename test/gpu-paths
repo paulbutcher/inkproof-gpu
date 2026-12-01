@@ -1,6 +1,7 @@
 Inkproof/*
 generated/*
 gen/*
+test/Browser*.lean
 test/JsTests.lean
 test/lakefile.lean
 test/package.json
