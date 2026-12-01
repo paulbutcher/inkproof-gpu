@@ -1,0 +1,11 @@
+Inkproof/*
+generated/*
+gen/*
+test/JsTests.lean
+test/lakefile.lean
+test/package.json
+test/package-lock.json
+test/lake-manifest.json
+lakefile.lean
+lake-manifest.json
+lean-toolchain

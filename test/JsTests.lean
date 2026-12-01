@@ -16,6 +16,12 @@ def sample : List Cmd := [
   ⟨6, [.u32 0x11223344]⟩
 ]
 
+/-- On the GPU runner Chromium must render through Metal, or it falls back to software. -/
+def launchOptions : IO String := do
+  return if (← IO.getEnv "GUILD_GPU") == some "1" then
+    "{ channel: 'chromium', args: ['--use-angle=metal', '--ignore-gpu-blocklist'] }"
+  else ""
+
 def fail (msg : String) : IO UInt32 := do
   IO.eprintln s!"FAIL: {msg}"
   return 1
@@ -72,9 +78,10 @@ def scissored (cs : List Cmd) (ws : List Int) : List Cmd :=
 def drawsTriangle (dir : System.FilePath) (cs : List Cmd) (expected : String) : IO Bool := do
   IO.FS.writeFile (dir / "gpu.mjs") js
   let bytes := ", ".intercalate ((encode cs).map (toString ·.toNat))
+  let launch ← launchOptions
   let script := s!"import \{ chromium } from \"playwright\";
 import \{ readFileSync } from \"node:fs\";
-const browser = await chromium.launch();
+const browser = await chromium.launch({launch});
 const page = await browser.newPage();
 await page.setContent(\"<canvas id=c width=16 height=16></canvas>\");
 const src = readFileSync(\"{dir / "gpu.mjs"}\", \"utf8\");
@@ -103,9 +110,10 @@ def rendersBytes (dir : System.FilePath) (w h : Nat) (frame : ByteArray) :
     IO (Option (Array Nat)) := do
   IO.FS.writeFile (dir / "gpu.mjs") js
   let bytes := ", ".intercalate (frame.data.toList.map (toString ·.toNat))
+  let launch ← launchOptions
   let script := s!"import \{ chromium } from \"playwright\";
 import \{ readFileSync } from \"node:fs\";
-const browser = await chromium.launch();
+const browser = await chromium.launch({launch});
 const page = await browser.newPage();
 await page.setContent(\"<canvas id=c width={w} height={h}></canvas>\");
 const src = readFileSync(\"{dir / "gpu.mjs"}\", \"utf8\");
@@ -265,6 +273,7 @@ def encodesInBrowser (dir : System.FilePath) : IO Bool := do
   if build.exitCode != 0 then
     IO.eprint build.stderr
     return false
+  let launch ← launchOptions
   let script := s!"import \{ chromium } from \"playwright\";
 import \{ createServer } from \"node:http\";
 import \{ readFileSync } from \"node:fs\";
@@ -277,7 +286,7 @@ const server = createServer((q, r) => \{
     r.end(readFileSync(p));
   } catch \{ r.statusCode = 404; r.end(); }
 }).listen(0);
-const browser = await chromium.launch();
+const browser = await chromium.launch({launch});
 const page = await browser.newPage();
 const lines = [];
 page.on(\"console\", m => lines.push(m.text()));

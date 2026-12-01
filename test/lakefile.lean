@@ -26,6 +26,10 @@ lean_exe jstests where
 
 @[test_driver]
 script test do
+  -- GUILD_GPU=1 runs only the tests that need a real GPU.
+  if (← IO.getEnv "GUILD_GPU") == some "1" then
+    let js ← IO.Process.spawn { cmd := "lake", args := #["exe", "jstests"], cwd := __dir__ }
+    return ← js.wait
   let driver ← IO.Process.spawn
     { cmd := "lake", args := #["exe", "inkproof-tools/inkproof-test-driver"], cwd := __dir__
       -- A browser's stack, not the gigabyte Lasm gives Node, so that deep recursion fails here.
