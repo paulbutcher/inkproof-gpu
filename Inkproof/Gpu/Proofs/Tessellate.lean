@@ -93,6 +93,83 @@ theorem strokeVertices_unclip (s : Shape) : strokeVertices (unclipShape s) = str
   | clipped _ s ih => simpa [unclipShape, strokeVertices] using ih
   | _ => rfl
 
+/-- The triangles of an envelope are those of its single columns and of its joins, in order. -/
+theorem envelopeTriangles_eq (items : List (Item Column)) :
+    envelopeTriangles items =
+      (Item.fold (fun c => spanTriangles c.x c.x c.lo c.lo c.hi c.hi)
+        (fun a b => spanTriangles a.x b.x a.lo b.lo a.hi b.hi) items).flatten := rfl
+
+theorem envelopeTriangles_val_gap (a : Column) (r : List (Item Column)) :
+    envelopeTriangles (.val a :: .gap :: r) =
+      spanTriangles a.x a.x a.lo a.lo a.hi a.hi ++ envelopeTriangles r := by
+  unfold envelopeTriangles chainTriangles
+  rw [Item.fold_val_gap]; simp
+
+theorem envelopeTriangles_val_val (a c : Column) (r : List (Item Column)) :
+    envelopeTriangles (.val a :: .val c :: r) =
+      spanTriangles a.x a.x a.lo a.lo a.hi a.hi ++ spanTriangles a.x c.x a.lo c.lo a.hi c.hi ++
+        envelopeTriangles (.val c :: r) := by
+  unfold envelopeTriangles chainTriangles
+  rw [Item.fold_val_val]; simp
+
+/-- The triangles of an envelope through the columns `l`, whether or not a column comes before them. -/
+theorem envelopeTriangles_packed (l : List (Option Column)) :
+    envelopeTriangles (envelopeItems true l) = packedTriangles none l ∧
+    ∀ a : Column, envelopeTriangles (.val a :: envelopeItems false l) =
+      spanTriangles a.x a.x a.lo a.lo a.hi a.hi ++ packedTriangles (some a) l := by
+  induction l with
+  | nil => simp [envelopeItems, packedTriangles, envelopeTriangles, chainTriangles, Item.fold]
+  | cons o l ih =>
+    cases o with
+    | none =>
+      refine ⟨by simpa [envelopeItems, packedTriangles] using ih.1, fun a => ?_⟩
+      simp only [envelopeItems, packedTriangles, envelopeTriangles_val_gap, ih.1]
+    | some c =>
+      refine ⟨?_, fun a => ?_⟩
+      · simpa [envelopeItems, packedTriangles] using ih.2 c
+      · simp only [envelopeItems, packedTriangles, envelopeTriangles_val_val, ih.2 c, List.append_assoc]
+
+/-- The triangles of a packed envelope are those of its columns, read in order. -/
+theorem triangles_packedEnvelope (data : FloatArray) :
+    triangles (.packedEnvelope data) = packedTriangles none (packedColumns data.data.toList) := by
+  simp only [triangles, packedItems]
+  exact (envelopeTriangles_packed _).1
+
+theorem foldl_append_toArray (w : Tri → List UInt32) (ts : List Tri) (acc : Array UInt32) :
+    (ts.foldl (fun a t => a ++ (w t).toArray) acc).toList = acc.toList ++ ts.flatMap w := by
+  induction ts generalizing acc with
+  | nil => simp
+  | cons t ts ih => simp [List.foldl_cons, ih]
+
+theorem packedEnvelopeWordsFrom_eq (origin : Pt) (prev : Option Column) (acc : Array UInt32) (l : List Float) :
+    (packedEnvelopeWordsFrom origin prev acc l).toList =
+      acc.toList ++ (packedTriangles prev (packedColumns l)).flatMap (plainTriWords origin) := by
+  induction prev, acc, l using packedEnvelopeWordsFrom.induct origin with
+  | case1 prev acc x lo hi rest h ih =>
+    rw [packedEnvelopeWordsFrom, packedColumns_cons, h]
+    simp [ih, packedTriangles]
+  | case2 prev acc x lo hi rest c h ts ih =>
+    rw [packedEnvelopeWordsFrom, packedColumns_cons, h]
+    simp only [packedTriangles]
+    rw [ih, foldl_append_toArray]
+    simp [ts, List.flatMap_append]
+  | case3 l prev acc h =>
+    match l, h with
+    | [], _ => simp [packedEnvelopeWordsFrom, packedColumns, packedTriangles]
+    | [_], _ => simp [packedEnvelopeWordsFrom, packedColumns, packedTriangles]
+    | [_, _], _ => simp [packedEnvelopeWordsFrom, packedColumns, packedTriangles]
+    | _ :: _ :: _ :: _, h => exact absurd rfl (h _ _ _ _)
+
+theorem plainTriWords_eq (origin : Pt) (t : Tri) :
+    plainTriWords origin t = (Vtx.plain t.a).words origin ++ (Vtx.plain t.b).words origin ++ (Vtx.plain t.c).words origin := rfl
+
+/-- A packed envelope's stroke words are those of its stroke vertices, in order. -/
+theorem packedEnvelopeWords_eq (origin : Pt) (data : FloatArray) :
+    packedEnvelopeWords origin data = (strokeVertices (.packedEnvelope data)).flatMap (Vtx.words origin) := by
+  rw [packedEnvelopeWords, packedEnvelopeWordsFrom_eq, ← triangles_packedEnvelope]
+  simp only [strokeVertices, List.nil_append, List.flatMap_assoc, List.nil_append]
+  rfl
+
 /-- A command's stroke words are those of its stroke vertices, in order. -/
 theorem tessellateStroke_eq (origin : Pt) (c : Command) :
     tessellateStroke origin c = (strokeVertices c.shape).flatMap (Vtx.words origin) := by
@@ -101,7 +178,8 @@ theorem tessellateStroke_eq (origin : Pt) (c : Command) :
   generalize unclipShape c.shape = s
   split
   · next p r => exact discStrokeWords_eq origin p _
-  · next h =>
+  · next d => exact packedEnvelopeWords_eq origin d
+  · next h h2 =>
     split
     · next h' => rw [h']; rfl
     · next v vs h' => rw [← h']; exact strokeWordsFrom_eq origin _ _ _ rfl
@@ -439,6 +517,9 @@ theorem region_sub_triangles : ∀ (s : Shape), Polygonal s → ∀ p : Pt, s.re
   | .envelope items, _, p, h =>
     chain_sub_chainTriangles (fun _ _ h => span_sub_spanTriangles h)
       (fun _ _ _ h => span_sub_spanTriangles h) items p h
+  | .packedEnvelope data, _, p, h =>
+    chain_sub_chainTriangles (fun _ _ h => span_sub_spanTriangles h)
+      (fun _ _ _ h => span_sub_spanTriangles h) (packedItems data) p h
   | .area y0 items, _, p, h =>
     chain_sub_chainTriangles (fun _ _ h => span_sub_spanTriangles h)
       (fun _ _ _ h => span_sub_areaTriangles h) items p h

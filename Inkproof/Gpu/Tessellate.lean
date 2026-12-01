@@ -60,12 +60,16 @@ def discTriangles (c : Pt) (r : Rat) : List Tri :=
   let v := (discRing (discQuarter r)).map fun p => (⟨c.x + r * p.1, c.y + r * p.2⟩ : Pt)
   (v.zip (v.drop 1 ++ v.take 1)).map fun (a, b) => ⟨c, a, b⟩
 
+/-- The triangles of the envelope through `items`. -/
+def envelopeTriangles (items : List (Item Column)) : List Tri :=
+  chainTriangles (fun c => spanTriangles c.x c.x c.lo c.lo c.hi c.hi)
+    (fun a b => spanTriangles a.x b.x a.lo b.lo a.hi b.hi) items
+
 /-- The triangles that cover a shape, in grid coordinates. A clipped shape gives the triangles of what it clips, so a scissor is needed to keep the drawing inside the box. A circle is drawn as a polygon about it and text as its box. -/
 def triangles : Shape → List Tri
   | .strip hw items => stripTriangles hw items
-  | .envelope items =>
-    chainTriangles (fun c => spanTriangles c.x c.x c.lo c.lo c.hi c.hi)
-      (fun a b => spanTriangles a.x b.x a.lo b.lo a.hi b.hi) items
+  | .envelope items => envelopeTriangles items
+  | .packedEnvelope data => envelopeTriangles (packedItems data)
   | .area y0 items =>
     chainTriangles (fun a => spanTriangles a.x a.x y0 y0 a.y a.y)
       (fun a b => areaTriangles a.x b.x y0 a.y b.y) items
@@ -233,6 +237,35 @@ def discStrokeWords (origin c : Pt) (m : Nat) : List UInt32 :=
   let w := vertexWords origin c
   (discRestsCached m).flatMap (w ++ ·)
 
+/-- The triangles of the columns `l` of a packed envelope that follow `prev`, the column before the first if it is present: a column's join with `prev`, then the column itself. -/
+def packedTriangles : Option Column → List (Option Column) → List Tri
+  | _, [] => []
+  | _, none :: rest => packedTriangles none rest
+  | prev, some c :: rest =>
+    (match prev with
+      | some a => spanTriangles a.x c.x a.lo c.lo a.hi c.hi
+      | none => []) ++ spanTriangles c.x c.x c.lo c.lo c.hi c.hi ++ packedTriangles (some c) rest
+
+/-- The words of a triangle's vertices as stroke vertices with no offset. -/
+def plainTriWords (origin : Pt) (t : Tri) : List UInt32 :=
+  (Vtx.plain t.a).words origin ++ (Vtx.plain t.b).words origin ++ (Vtx.plain t.c).words origin
+
+/-- The stroke words of the columns of the flat `(x, lo, hi)` triples `l` read after `prev`, appended to `acc`. Each column is read from the floats and its words appended, so no list of columns is built. -/
+def packedEnvelopeWordsFrom (origin : Pt) : Option Column → Array UInt32 → List Float → Array UInt32
+  | prev, acc, x :: lo :: hi :: rest =>
+    match Column.ofFloats x lo hi with
+    | none => packedEnvelopeWordsFrom origin none acc rest
+    | some c =>
+      let ts := (match prev with
+        | some a => spanTriangles a.x c.x a.lo c.lo a.hi c.hi
+        | none => []) ++ spanTriangles c.x c.x c.lo c.lo c.hi c.hi
+      packedEnvelopeWordsFrom origin (some c) (ts.foldl (fun a t => a ++ (plainTriWords origin t).toArray) acc) rest
+  | _, acc, _ => acc
+
+/-- The stroke words of a packed envelope. -/
+def packedEnvelopeWords (origin : Pt) (data : FloatArray) : List UInt32 :=
+  (packedEnvelopeWordsFrom origin none #[] data.data.toList).toList
+
 /-- The shape that a clipped shape clips, through any number of clips. -/
 def unclipShape : Shape → Shape
   | .clipped _ s => unclipShape s
@@ -242,6 +275,7 @@ def unclipShape : Shape → Shape
 def tessellateStroke (origin : Pt) (c : Command) : List UInt32 :=
   match unclipShape c.shape with
   | .marker .circle p r => discStrokeWords origin p (discQuarter r)
+  | .packedEnvelope data => packedEnvelopeWords origin data
   | s =>
     match strokeVertices s with
     | [] => []

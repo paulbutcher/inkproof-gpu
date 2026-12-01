@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.29.0]
+
+- Draws Scene's `Shape.packedEnvelope` (inkproof-scene 0.35.0), reading its flat array of floats straight into vertex words without building a column per entry.
+
 ## [0.28.4]
 
 - `strokeLayersSegments` and `viewLayersSegments` run in constant stack in the number of layers and uploads, so a page of thousands of layers no longer overflows the stack in a browser.

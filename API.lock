@@ -453,8 +453,14 @@ theorem Inkproof.Gpu.discVertices_eq : ∀ (r : Rat) (c : Inkproof.Scene.Pt), In
 theorem Inkproof.Gpu.discVertices_length : ∀ (r : Rat) (c : Inkproof.Scene.Pt), (Inkproof.Gpu.discVertices r c).length = 12 * Inkproof.Gpu.discQuarter r
 def Inkproof.Gpu.encode : List Inkproof.Gpu.Cmd → List UInt8
 def Inkproof.Gpu.encodeArgs : List Inkproof.Gpu.Arg → List UInt8
+def Inkproof.Gpu.envelopeTriangles : List (Inkproof.Scene.Item Inkproof.Scene.Column) → List Inkproof.Scene.Tri
+theorem Inkproof.Gpu.envelopeTriangles_eq : ∀ (items : List (Inkproof.Scene.Item Inkproof.Scene.Column)), Inkproof.Gpu.envelopeTriangles items = (Inkproof.Scene.Item.fold (fun c => Inkproof.Gpu.spanTriangles c.x c.x c.lo c.lo c.hi c.hi) (fun a b => Inkproof.Gpu.spanTriangles a.x b.x a.lo b.lo a.hi b.hi) items).flatten
+theorem Inkproof.Gpu.envelopeTriangles_packed : ∀ (l : List (Option Inkproof.Scene.Column)), Inkproof.Gpu.envelopeTriangles (Inkproof.Scene.envelopeItems Bool.true l) = Inkproof.Gpu.packedTriangles Option.none l ∧ ∀ (a : Inkproof.Scene.Column), Inkproof.Gpu.envelopeTriangles (Inkproof.Scene.Item.val a :: Inkproof.Scene.envelopeItems Bool.false l) = Inkproof.Gpu.spanTriangles a.x a.x a.lo a.lo a.hi a.hi ++ Inkproof.Gpu.packedTriangles (Option.some a) l
+theorem Inkproof.Gpu.envelopeTriangles_val_gap : ∀ (a : Inkproof.Scene.Column) (r : List (Inkproof.Scene.Item Inkproof.Scene.Column)), Inkproof.Gpu.envelopeTriangles (Inkproof.Scene.Item.val a :: Inkproof.Scene.Item.gap :: r) = Inkproof.Gpu.spanTriangles a.x a.x a.lo a.lo a.hi a.hi ++ Inkproof.Gpu.envelopeTriangles r
+theorem Inkproof.Gpu.envelopeTriangles_val_val : ∀ (a c : Inkproof.Scene.Column) (r : List (Inkproof.Scene.Item Inkproof.Scene.Column)), Inkproof.Gpu.envelopeTriangles (Inkproof.Scene.Item.val a :: Inkproof.Scene.Item.val c :: r) = Inkproof.Gpu.spanTriangles a.x a.x a.lo a.lo a.hi a.hi ++ Inkproof.Gpu.spanTriangles a.x c.x a.lo c.lo a.hi c.hi ++ Inkproof.Gpu.envelopeTriangles (Inkproof.Scene.Item.val c :: r)
 theorem Inkproof.Gpu.evalStops_close : ∀ (f : Inkproof.Scene.Color → UInt8), (∀ (a b : Inkproof.Scene.Color) (w : Rat), f (a.lerp b w) = Inkproof.Scene.lerpChannel (f a) (f b) w) → ∀ (rest : List Inkproof.Scene.Stop) (s : Inkproof.Scene.Stop), List.Pairwise (fun x1 x2 => x1.pos < x2.pos) (s :: rest) → ∀ (t : Rat), ↑(f (Inkproof.Scene.evalStops s rest t)).toNat - (↑(f s.color).toNat + Inkproof.Gpu.deltaSum f t s rest) ≤ 1 / 2 ∧ -(1 / 2) ≤ ↑(f (Inkproof.Scene.evalStops s rest t)).toNat - (↑(f s.color).toNat + Inkproof.Gpu.deltaSum f t s rest)
 theorem Inkproof.Gpu.flatMap_le32_length : ∀ (ws : List UInt32), (List.flatMap Inkproof.Gpu.le32 ws).length = 4 * ws.length
+theorem Inkproof.Gpu.foldl_append_toArray : ∀ (w : Inkproof.Scene.Tri → List UInt32) (ts : List Inkproof.Scene.Tri) (acc : Array UInt32), (List.foldl (fun a t => a ++ (w t).toArray) acc ts).toList = acc.toList ++ List.flatMap w ts
 theorem Inkproof.Gpu.foldl_pushLe32_data : ∀ (ws : List UInt32) (b : ByteArray), (List.foldl Inkproof.Gpu.pushLe32 b ws).data.toList = b.data.toList ++ List.flatMap Inkproof.Gpu.le32 ws
 def Inkproof.Gpu.fragmentShader : Inkproof.Gpu.Shader.Shader
 theorem Inkproof.Gpu.fragmentShader_wellTyped : Inkproof.Gpu.fragmentShader.WellTyped
@@ -531,6 +537,11 @@ theorem Inkproof.Gpu.mem_itemsOps : ∀ (prev : Option Inkproof.Gpu.Gradient) (L
 def Inkproof.Gpu.octagonVertices : Inkproof.Scene.Pt → Inkproof.Scene.Pt → List Inkproof.Gpu.Vtx
 theorem Inkproof.Gpu.octagonVertices_eq : ∀ (c d : Inkproof.Scene.Pt), Inkproof.Gpu.octagonVertices c d = have k := 4143 / 10000; have v := [(1, -k), (1, k), (k, 1), (-k, 1), (-1, k), (-1, -k), (-k, -1), (k, -1)]; have ring := v ++ List.take 1 v; List.flatMap (fun x => match x with | (a, b) => [{ pos := c, dir := d, kx := 0, ky := 0 }, { pos := c, dir := d, kx := a.fst, ky := a.snd }, { pos := c, dir := d, kx := b.fst, ky := b.snd }]) (ring.zip (List.drop 1 ring))
 theorem Inkproof.Gpu.octagonVertices_length : ∀ (c d : Inkproof.Scene.Pt), (Inkproof.Gpu.octagonVertices c d).length = 24
+def Inkproof.Gpu.packedEnvelopeWords : Inkproof.Scene.Pt → FloatArray → List UInt32
+def Inkproof.Gpu.packedEnvelopeWordsFrom : Inkproof.Scene.Pt → Option Inkproof.Scene.Column → Array UInt32 → List Float → Array UInt32
+theorem Inkproof.Gpu.packedEnvelopeWordsFrom_eq : ∀ (origin : Inkproof.Scene.Pt) (prev : Option Inkproof.Scene.Column) (acc : Array UInt32) (l : List Float), (Inkproof.Gpu.packedEnvelopeWordsFrom origin prev acc l).toList = acc.toList ++ List.flatMap (Inkproof.Gpu.plainTriWords origin) (Inkproof.Gpu.packedTriangles prev (Inkproof.Scene.packedColumns l))
+theorem Inkproof.Gpu.packedEnvelopeWords_eq : ∀ (origin : Inkproof.Scene.Pt) (data : FloatArray), Inkproof.Gpu.packedEnvelopeWords origin data = List.flatMap (Inkproof.Gpu.Vtx.words origin) (Inkproof.Gpu.strokeVertices (Inkproof.Scene.Shape.packedEnvelope data))
+def Inkproof.Gpu.packedTriangles : Option Inkproof.Scene.Column → List (Option Inkproof.Scene.Column) → List Inkproof.Scene.Tri
 theorem Inkproof.Gpu.paintOrder_append : ∀ (a b : Inkproof.Scene.DisplayList), (∀ (x : Inkproof.Scene.Command), x ∈ a → ∀ (y : Inkproof.Scene.Command), y ∈ b → x.layer ≤ y.layer) → (a ++ b).paintOrder = a.paintOrder ++ b.paintOrder
 theorem Inkproof.Gpu.paintOrder_concat : ∀ (ls : List Inkproof.Scene.DisplayList), Inkproof.Gpu.DisplayList.Stacked ls → (Inkproof.Gpu.DisplayList.concat ls).paintOrder = List.flatMap Inkproof.Scene.DisplayList.paintOrder ls
 def Inkproof.Gpu.pixelBox : Nat → Nat → Inkproof.Scene.Rect → Nat × Nat × Nat × Nat
@@ -551,6 +562,8 @@ theorem Inkproof.Gpu.pixelX_apply : ∀ (w : Nat) (x : Rat), (Inkproof.Gpu.pixel
 def Inkproof.Gpu.pixelY : Nat → Inkproof.Scale.Affine Rat
 theorem Inkproof.Gpu.pixelY_apply : ∀ (h : Nat) (y : Rat), (Inkproof.Gpu.pixelY h).apply y = 1 - 2 * y / ↑h
 theorem Inkproof.Gpu.placed_mul_add : ∀ (v : Rat), 0 < v → ∀ (x s c : Float32) (t : Rat), Inkproof.Gpu.Placeable v x s c t → Inkproof.Gpu.Placed v (x * s + c) t
+def Inkproof.Gpu.plainTriWords : Inkproof.Scene.Pt → Inkproof.Scene.Tri → List UInt32
+theorem Inkproof.Gpu.plainTriWords_eq : ∀ (origin : Inkproof.Scene.Pt) (t : Inkproof.Scene.Tri), Inkproof.Gpu.plainTriWords origin t = Inkproof.Gpu.Vtx.words origin (Inkproof.Gpu.Vtx.plain t.a) ++ Inkproof.Gpu.Vtx.words origin (Inkproof.Gpu.Vtx.plain t.b) ++ Inkproof.Gpu.Vtx.words origin (Inkproof.Gpu.Vtx.plain t.c)
 def Inkproof.Gpu.programHandle : UInt32
 theorem Inkproof.Gpu.programHandle_eq : Inkproof.Gpu.programHandle = 0
 def Inkproof.Gpu.pushLe32 : ByteArray → UInt32 → ByteArray
@@ -660,6 +673,7 @@ def Inkproof.Gpu.triWords : Inkproof.Scene.Pt → Inkproof.Scene.Tri → List UI
 theorem Inkproof.Gpu.triWords_eq : ∀ (origin : Inkproof.Scene.Pt) (t : Inkproof.Scene.Tri), Inkproof.Gpu.triWords origin t = Inkproof.Gpu.vertexWords origin t.a ++ Inkproof.Gpu.vertexWords origin t.b ++ Inkproof.Gpu.vertexWords origin t.c
 theorem Inkproof.Gpu.triWords_length : ∀ (origin : Inkproof.Scene.Pt) (t : Inkproof.Scene.Tri), (Inkproof.Gpu.triWords origin t).length = 6
 def Inkproof.Gpu.triangles : Inkproof.Scene.Shape → List Inkproof.Scene.Tri
+theorem Inkproof.Gpu.triangles_packedEnvelope : ∀ (data : FloatArray), Inkproof.Gpu.triangles (Inkproof.Scene.Shape.packedEnvelope data) = Inkproof.Gpu.packedTriangles Option.none (Inkproof.Scene.packedColumns data.data.toList)
 def Inkproof.Gpu.unclipShape : Inkproof.Scene.Shape → Inkproof.Scene.Shape
 theorem Inkproof.Gpu.unclipShape_clipped : ∀ (c : Inkproof.Scene.Rect) (s : Inkproof.Scene.Shape), Inkproof.Gpu.unclipShape (Inkproof.Scene.Shape.clipped c s) = Inkproof.Gpu.unclipShape s
 theorem Inkproof.Gpu.unclipShape_of_not_clipped : ∀ (s : Inkproof.Scene.Shape), (∀ (c : Inkproof.Scene.Rect) (s' : Inkproof.Scene.Shape), s ≠ Inkproof.Scene.Shape.clipped c s') → Inkproof.Gpu.unclipShape s = s

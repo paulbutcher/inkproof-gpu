@@ -419,6 +419,21 @@ def main (args : List String) : IO UInt32 :=
       let c : Inkproof.Scene.Command := ⟨0, .flat ⟨0, 0, 0, 255⟩, .strip 1 items⟩
       let ws := Inkproof.Gpu.tessellateStroke ⟨0, 0⟩ c
       check (ws.length > 100000) s!"{ws.length}"⟩,
+    ⟨"a packed envelope has the stroke words of the equivalent envelope items",
+      let col (i : Nat) : List Float := [i.toFloat, (i % 7).toFloat / 2, (i % 7).toFloat / 2 + 3]
+      let cols : List (Option (List Float)) := (List.range 12).map fun i => if i % 5 == 3 then none else some (col i)
+      let data : FloatArray := ⟨(cols.flatMap fun | some c => c | none => [0.0 / 0.0, 0.0 / 0.0, 0.0 / 0.0]).toArray⟩
+      let color : Inkproof.Scene.Shading := .flat ⟨0, 0, 0, 255⟩
+      let packed : Inkproof.Scene.Command := ⟨0, color, .packedEnvelope data⟩
+      let items : Inkproof.Scene.Command := ⟨0, color, .envelope (Inkproof.Scene.packedItems data)⟩
+      let ws := Inkproof.Gpu.tessellateStroke ⟨2, 1⟩ packed
+      check (ws == Inkproof.Gpu.tessellateStroke ⟨2, 1⟩ items && ws.length > 0) "words differ"⟩,
+    ⟨"a packed envelope of many columns is tessellated without deep recursion",
+      let n := 20000
+      let data : FloatArray := ⟨((List.range n).flatMap fun i => [i.toFloat, 0, (i % 9).toFloat + 1]).toArray⟩
+      let c : Inkproof.Scene.Command := ⟨0, .flat ⟨0, 0, 0, 255⟩, .packedEnvelope data⟩
+      let ws := Inkproof.Gpu.tessellateStroke ⟨0, 0⟩ c
+      check (ws.length == 18 * (4 * n - 2)) s!"{ws.length}"⟩,
     ⟨"the words of a long upload are read back without deep recursion",
       let n := 3000000
       let w := Inkproof.Gpu.Words.ofList ((List.range n).map fun i => i.toUInt32)
