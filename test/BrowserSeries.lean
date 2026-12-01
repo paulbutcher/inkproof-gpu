@@ -13,9 +13,11 @@ def envelopeSeries (j : Nat) : DisplayList :=
     .val ⟨((60 + i : Nat) : Int), (lo : Rat) / 3, ((lo + 20 : Int) : Rat) / 3⟩
   #[⟨0, .flat ⟨0, 0, 0, 255⟩, .envelope items⟩]
 
-/-- The first frame of 600 such series, each a retained layer: its vertex words are 1.3 million columns' worth, which runs a browser out of WebAssembly memory when they are held as lists, or copied about. -/
+/-- The first frame of 600 such series, each a retained layer, beside 600 MB of other data: the frame's segments share the layers' words, where `strokeLayersBytes` copies them into one array and runs this page out of WebAssembly memory. -/
 def main : IO UInt32 := do
+  let chunk := ByteArray.mk (Array.replicate 1000000 7)
+  let ballast := (List.range 600).foldl (fun b _ => b ++ chunk) (ByteArray.emptyWithCapacity 600000000)
   let layers := (List.range 600).map fun j => Layer.stroke (envelopeSeries j)
-  let (_, bytes) := strokeLayersBytes {} true 1920 800 layers layers ⟨255, 255, 255, 255⟩
-  IO.println s!"frame bytes {bytes.size}"
+  let (_, segments) := strokeLayersSegments {} true 1920 800 layers layers ⟨255, 255, 255, 255⟩
+  IO.println s!"frame bytes {segments.foldl (fun n s => n + s.size) 0} {ballast.size}"
   return 0

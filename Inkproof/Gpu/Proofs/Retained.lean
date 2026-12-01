@@ -47,7 +47,7 @@ theorem retainedFrame_bytes (tess : Scene.Command → List UInt32) (r : Retained
     (retainedFrame tess r key layers held extra head).2 =
       ⟨(encode (head ++ (retainedOps tess r.cache key layers held extra).map Op.toCmd)).toArray⟩ := by
   have hlen := retainedSetup_length tess r.cache layers held extra
-  unfold retainedFrame retainedOps
+  unfold retainedFrame retainedFrameWith retainedOps
   simp only [Piece.joinWith_eq]
   generalize retainedSetup tess r.cache layers held extra = s at hlen ⊢
   have hz := zip_split (layers.map key.tile) extra s.2.2 (by simpa using hlen)
@@ -154,7 +154,7 @@ theorem strokeLayersBytes_cache (tess : Scene.Command → List UInt32) (r : Reta
   have := retainedSetup_cache tess r.cache (.pixel w h) layers held []
   have e : retainedSetup (fun _ => []) r.cache layers held [] =
       retainedSetup tess r.cache layers held [] := rfl
-  simp only [strokeLayersBytes, retainedFrame, e]
+  simp only [strokeLayersBytes, retainedFrame, retainedFrameWith, e]
   rw [retainedTiles, List.append_nil] at this
   exact this
 
@@ -166,5 +166,43 @@ theorem viewLayersBytes_cache (tess : Scene.Command → List UInt32) (r : Retain
       (viewLayersFrame tess r.cache fresh w h v plot layers held overlay bg).1 := by
   have := retainedSetup_cache tess r.cache (.view w h v plot) layers held [pixelStrokeTile w h overlay]
   exact this
+
+/-- The segments of a frame, joined, are its bytes. -/
+theorem retainedFrameSegments_data (tess : Scene.Command → List UInt32) (r : Retained) (key : TileKey)
+    (layers held : List Layer) (extra : List Tile) (head : List Cmd) :
+    (retainedFrameSegments tess r key layers held extra head).2.flatMap (fun s => s.data.toList) =
+      (retainedFrame tess r key layers held extra head).2.data.toList := by
+  unfold retainedFrameSegments retainedFrame retainedFrameWith
+  exact Piece.segmentsWith_data _ _ _
+
+theorem retainedFrameSegments_retained (tess : Scene.Command → List UInt32) (r : Retained) (key : TileKey)
+    (layers held : List Layer) (extra : List Tile) (head : List Cmd) :
+    (retainedFrameSegments tess r key layers held extra head).1 = (retainedFrame tess r key layers held extra head).1 :=
+  rfl
+
+theorem strokeLayersSegments_data (r : Retained) (fresh : Bool) (w h : Nat) (layers held : List Layer)
+    (bg : Scene.Color) :
+    (strokeLayersSegments r fresh w h layers held bg).2.flatMap (fun s => s.data.toList) =
+      (strokeLayersBytes r fresh w h layers held bg).2.data.toList :=
+  retainedFrameSegments_data _ r _ layers held [] _
+
+theorem strokeLayersSegments_retained (r : Retained) (fresh : Bool) (w h : Nat) (layers held : List Layer)
+    (bg : Scene.Color) :
+    (strokeLayersSegments r fresh w h layers held bg).1 = (strokeLayersBytes r fresh w h layers held bg).1 :=
+  rfl
+
+theorem viewLayersSegments_data (tess : Scene.Command → List UInt32) (r : Retained) (fresh : Bool) (w h : Nat)
+    (v : View) (plot : Scene.Rect) (layers held : List Layer) (overlay : Scene.DisplayList)
+    (bg : Scene.Color) :
+    (viewLayersSegments tess r fresh w h v plot layers held overlay bg).2.flatMap (fun s => s.data.toList) =
+      (viewLayersBytes tess r fresh w h v plot layers held overlay bg).2.data.toList :=
+  retainedFrameSegments_data tess r _ layers held _ _
+
+theorem viewLayersSegments_retained (tess : Scene.Command → List UInt32) (r : Retained) (fresh : Bool) (w h : Nat)
+    (v : View) (plot : Scene.Rect) (layers held : List Layer) (overlay : Scene.DisplayList)
+    (bg : Scene.Color) :
+    (viewLayersSegments tess r fresh w h v plot layers held overlay bg).1 =
+      (viewLayersBytes tess r fresh w h v plot layers held overlay bg).1 :=
+  rfl
 
 end Inkproof.Gpu

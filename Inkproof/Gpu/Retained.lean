@@ -137,6 +137,58 @@ theorem Piece.joinWith_eq (head : List Cmd) (ops : List Op) (ps : List Piece) :
   simp only [ByteArray.data_append, Array.toList_append, foldAppend_toList]
   simp [Piece.ofCmds, List.flatMap_append, Nat.add_assoc]
 
+private def segmentsOps (k : ByteArray → List ByteArray) : ByteArray → List Op → List ByteArray
+  | cur, [] => k cur
+  | cur, .upload h w :: os =>
+    pushLe32 (pushLe32 (cur.push 1) h.toUInt32) w.length.toUInt32 :: w.bytes :: segmentsOps k ByteArray.empty os
+  | cur, o :: os => segmentsOps k (pushCmd cur o.toCmd) os
+
+/-- The buffer of `Piece.joinWith head ops ps` as segments: the words of each upload are one, not copied, and the rest are written onto the segments between them. -/
+def Piece.segmentsWith (head : List Cmd) (ops : List Op) (ps : List Piece) : List ByteArray :=
+  segmentsOps (fun cur => [ps.foldl (fun b p => b ++ p.body) cur])
+    (head.foldl pushCmd
+      (pushLe32 ByteArray.empty (head.length + ops.length + (ps.map Piece.count).sum).toUInt32)) ops
+
+private theorem foldl_pushCmd_data (cs : List Cmd) (b : ByteArray) :
+    (cs.foldl pushCmd b).data.toList = b.data.toList ++ cs.flatMap Cmd.encode := by
+  induction cs generalizing b with
+  | nil => simp
+  | cons c cs ih => simp [ih, pushCmd_data]
+
+private theorem segmentsOps_flatMap (k : ByteArray → List ByteArray) (R : List UInt8)
+    (hk : ∀ c, (k c).flatMap (fun s => s.data.toList) = c.data.toList ++ R) (os : List Op) (cur : ByteArray) :
+    (segmentsOps k cur os).flatMap (fun s => s.data.toList) =
+      cur.data.toList ++ (os.map Op.toCmd).flatMap Cmd.encode ++ R := by
+  induction os generalizing cur with
+  | nil => simp [segmentsOps, hk]
+  | cons o os ih =>
+    cases o with
+    | upload h w =>
+      simp [segmentsOps, ih, pushLe32_data, Op.toCmd, Cmd.encode, encodeArgs, Arg.encode, Words.length_toList,
+        Words.flatMap_toList, ByteArray.push]
+    | _ => simp [segmentsOps, ih, pushCmd_data, Op.toCmd]
+
+theorem Piece.segmentsWith_data (head : List Cmd) (ops : List Op) (ps : List Piece) :
+    (Piece.segmentsWith head ops ps).flatMap (fun s => s.data.toList) =
+      (Piece.joinWith head ops ps).data.toList := by
+  have key2 : ∀ (os : List Op) (b : ByteArray),
+      (os.foldl pushOp b).data.toList = b.data.toList ++ (os.map Op.toCmd).flatMap Cmd.encode := by
+    intro os
+    induction os with
+    | nil => intro b; simp
+    | cons o os ih => intro b; simp [ih, pushOp_data]
+  have h0 := pushLe32_data ByteArray.empty (head.length + ops.length + (ps.map Piece.count).sum).toUInt32
+  have e : ByteArray.empty.data.toList = [] := rfl
+  rw [e, List.nil_append] at h0
+  have h1 := pushLe32_data (ByteArray.emptyWithCapacity
+    (ps.foldl (fun n p => n + p.body.size)
+      (ops.foldl (fun n o => n + match o with | .upload _ w => w.bytes.size + 16 | _ => 16) (16 * head.length + 4))))
+    (head.length + ops.length + (ps.map Piece.count).sum).toUInt32
+  have e1 : ∀ n, (ByteArray.emptyWithCapacity n).data.toList = [] := fun _ => rfl
+  rw [e1, List.nil_append] at h1
+  rw [Piece.segmentsWith, segmentsOps_flatMap _ (ps.flatMap fun p => p.body.data.toList)
+    (fun c => by simp [foldAppend_toList]), Piece.joinWith, foldAppend_toList, key2, foldl_pushCmd_data, foldl_pushCmd_data, h0, h1]
+
 theorem Piece.join_ofCmds (css : List (List Cmd)) :
     Piece.join (css.map Piece.ofCmds) = ⟨(encode css.flatten).toArray⟩ := by
   have key : ∀ (css : List (List Cmd)) (b : ByteArray),
@@ -243,17 +295,26 @@ def retainedOps (tess : Scene.Command → List UInt32) (c : Cache) (key : TileKe
   let r := retainedSetup tess c layers held extra
   r.2.1 ++ ((retainedTiles key layers extra).zip r.2.2).flatMap fun p => tileDraws tess p.1 p.2
 
-/-- A frame as wire bytes whose layers' draws are replayed from `r` when it holds them, so that the work is that of the layers drawn, not of their commands. `head` leads the frame. -/
-def retainedFrame (tess : Scene.Command → List UInt32) (r : Retained) (key : TileKey)
-    (layers held : List Layer) (extra : List Tile) (head : List Cmd) : Retained × ByteArray :=
+/-- A frame whose setup is `ops` and whose layers' draws are replayed from `r` when it holds them, so that the work is that of the layers drawn, not of their commands, written by `join` from the setup's operations and the pieces of draws. -/
+def retainedFrameWith {β : Type} (join : List Op → List Piece → β) (tess : Scene.Command → List UInt32)
+    (r : Retained) (key : TileKey) (layers held : List Layer) (extra : List Tile) : Retained × β :=
   let s := retainedSetup tess r.cache layers held extra
   let used := (layers.zip (s.2.2.take layers.length)).map fun p => streamFor r key p.1 p.2
   let pieces := used.map (·.piece) ++
     ((extra.zip (s.2.2.drop layers.length)).map fun p => Piece.ofCmds ((tileDraws tess p.1 p.2).map Op.toCmd))
   let kept := r.streams.filter fun o =>
     s.1.entries.any (·.base == o.base) && !used.any fun n => n.base == o.base && n.layer.same o.layer
-  (⟨s.1, used ++ kept⟩,
-    Piece.joinWith head s.2.1 pieces)
+  (⟨s.1, used ++ kept⟩, join s.2.1 pieces)
+
+/-- A frame as wire bytes whose layers' draws are replayed from `r` when it holds them, so that the work is that of the layers drawn, not of their commands. `head` leads the frame. -/
+def retainedFrame (tess : Scene.Command → List UInt32) (r : Retained) (key : TileKey)
+    (layers held : List Layer) (extra : List Tile) (head : List Cmd) : Retained × ByteArray :=
+  retainedFrameWith (Piece.joinWith head) tess r key layers held extra
+
+/-- A frame as `retainedFrame` gives it, in segments whose concatenation is its bytes, each upload's words a segment of their own, shared with the layer and not copied, so that a frame of hundreds of layers is not held a second time beside them. -/
+def retainedFrameSegments (tess : Scene.Command → List UInt32) (r : Retained) (key : TileKey)
+    (layers held : List Layer) (extra : List Tile) (head : List Cmd) : Retained × List ByteArray :=
+  retainedFrameWith (Piece.segmentsWith head) tess r key layers held extra
 
 /-- The wire bytes of one frame of `layers` in device pixels on a `w` by `h` target cleared to `bg`, as `strokeLayersFrame` draws them. A layer `r` holds the draws of is recognised by identity and replayed, so the frame costs time in the number of layers, not their commands, once a layer has been drawn under the same `w` and `h`. -/
 def strokeLayersBytes (r : Retained) (fresh : Bool) (w h : Nat) (layers held : List Layer)
@@ -265,5 +326,16 @@ def viewLayersBytes (tess : Scene.Command → List UInt32) (r : Retained) (fresh
     (v : View) (plot : Scene.Rect) (layers held : List Layer) (overlay : Scene.DisplayList)
     (bg : Scene.Color) : Retained × ByteArray :=
   retainedFrame tess r (.view w h v plot) layers held [pixelStrokeTile w h overlay] (frameSetup fresh bg)
+
+/-- The segments of the frame `strokeLayersBytes` gives, whose concatenation is its bytes (`strokeLayersSegments_data`): each upload's words are a segment shared with its layer, so a first frame of hundreds of layers does not hold them a second time. The consumer joins the segments where memory is not the WebAssembly heap's. -/
+def strokeLayersSegments (r : Retained) (fresh : Bool) (w h : Nat) (layers held : List Layer)
+    (bg : Scene.Color) : Retained × List ByteArray :=
+  retainedFrameSegments (fun _ => []) r (.pixel w h) layers held [] (frameSetup fresh bg)
+
+/-- The segments of the frame `viewLayersBytes` gives, as `strokeLayersSegments` does for `strokeLayersBytes`. -/
+def viewLayersSegments (tess : Scene.Command → List UInt32) (r : Retained) (fresh : Bool) (w h : Nat)
+    (v : View) (plot : Scene.Rect) (layers held : List Layer) (overlay : Scene.DisplayList)
+    (bg : Scene.Color) : Retained × List ByteArray :=
+  retainedFrameSegments tess r (.view w h v plot) layers held [pixelStrokeTile w h overlay] (frameSetup fresh bg)
 
 end Inkproof.Gpu
