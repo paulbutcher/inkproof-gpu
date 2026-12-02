@@ -71,6 +71,7 @@ def triangles : Shape → List Tri
   | .strip hw items => stripTriangles hw items
   | .envelope items => envelopeTriangles items
   | .packedEnvelope data => envelopeTriangles (packedItems data)
+  | .scaledPackedEnvelope k data => envelopeTriangles (scaledPackedItems k data)
   | .area y0 items =>
     chainTriangles (fun a => spanTriangles a.x a.x y0 y0 a.y a.y)
       (fun a b => areaTriangles a.x b.x y0 a.y b.y) items
@@ -247,25 +248,33 @@ def packedTriangles : Option Column → List (Option Column) → List Tri
       | some a => spanTriangles a.x c.x a.lo c.lo a.hi c.hi
       | none => []) ++ spanTriangles c.x c.x c.lo c.lo c.hi c.hi ++ packedTriangles (some c) rest
 
+/-- The columns of the flat triples `l`, each scaled by `k`. -/
+def scaledColumns (k : Rat) (l : List Float) : List (Option Column) :=
+  (packedColumns l).map (Option.map (Column.scale k))
+
+/-- The column of the floats `x`, `lo` and `hi`, scaled by `k`. -/
+def scaledColumn (k : Rat) (x lo hi : Float) : Option Column :=
+  (Column.ofFloats x lo hi).map (Column.scale k)
+
 /-- The words of a triangle's vertices as stroke vertices with no offset. -/
 def plainTriWords (origin : Pt) (t : Tri) : List UInt32 :=
   (Vtx.plain t.a).words origin ++ (Vtx.plain t.b).words origin ++ (Vtx.plain t.c).words origin
 
-/-- The stroke words of the columns of the flat `(x, lo, hi)` triples `l` read after `prev`, appended to `acc`. Each column is read from the floats and its words appended, so no list of columns is built. -/
-def packedEnvelopeWordsFrom (origin : Pt) : Option Column → Array UInt32 → List Float → Array UInt32
+/-- The stroke words of the columns of the flat `(x, lo, hi)` triples `l`, each scaled by `k`, read after `prev`, appended to `acc`. Each column is read from the floats and its words appended, so no list of columns is built. -/
+def packedEnvelopeWordsFrom (k : Rat) (origin : Pt) : Option Column → Array UInt32 → List Float → Array UInt32
   | prev, acc, x :: lo :: hi :: rest =>
-    match Column.ofFloats x lo hi with
-    | none => packedEnvelopeWordsFrom origin none acc rest
+    match scaledColumn k x lo hi with
+    | none => packedEnvelopeWordsFrom k origin none acc rest
     | some c =>
       let ts := (match prev with
         | some a => spanTriangles a.x c.x a.lo c.lo a.hi c.hi
         | none => []) ++ spanTriangles c.x c.x c.lo c.lo c.hi c.hi
-      packedEnvelopeWordsFrom origin (some c) (ts.foldl (fun a t => a ++ (plainTriWords origin t).toArray) acc) rest
+      packedEnvelopeWordsFrom k origin (some c) (ts.foldl (fun a t => a ++ (plainTriWords origin t).toArray) acc) rest
   | _, acc, _ => acc
 
-/-- The stroke words of a packed envelope. -/
-def packedEnvelopeWords (origin : Pt) (data : FloatArray) : List UInt32 :=
-  (packedEnvelopeWordsFrom origin none #[] data.data.toList).toList
+/-- The stroke words of a packed envelope whose columns are scaled by `k`. -/
+def packedEnvelopeWords (k : Rat) (origin : Pt) (data : FloatArray) : List UInt32 :=
+  (packedEnvelopeWordsFrom k origin none #[] data.data.toList).toList
 
 /-- The words of a column's three coordinates, `x`, `lo` and `hi`, relative to `origin`. -/
 def columnBits (origin : Pt) (c : Column) : UInt32 × UInt32 × UInt32 :=
@@ -303,33 +312,44 @@ def floatBitsFast (f : Float) : Option UInt32 :=
   else if 8.673617379884035e-19 ≤ f.abs && f.abs < 9007199254740992.0 then some f.toFloat32.toBits
   else none
 
-/-- `columnBitsOfFloats`, with no rationals for a column of ordinary floats about the origin `⟨0, 0⟩`. Lean cannot reason about `Float.toFloat32`, so that it computes the same is tested, not proved. -/
-def columnBitsOfFloatsFast (origin : Pt) (x lo hi : Float) : Option (UInt32 × UInt32 × UInt32) :=
-  if origin.x == 0 && origin.y == 0 then
-    match floatBitsFast x, floatBitsFast lo, floatBitsFast hi with
+/-- The float `k` is when it is a power of two between 2^-60 and 2^60, which multiplies a float exactly. -/
+def powerOfTwoFloat (k : Rat) : Option Float :=
+  let isPow (n : Nat) : Bool := n != 0 && n < 1152921504606846976 && n &&& (n - 1) == 0
+  if 0 < k.num && isPow k.num.toNat && isPow k.den then
+    some (Float.ofNat k.num.toNat / Float.ofNat k.den)
+  else none
+
+/-- The word of `k * f`, as `ratToFloat32` gives it for the exact value, without going through a rational, when `k` is a power of two the float `kf` holds and `f` is an ordinary float: the product is then exact. -/
+def scaledFloatBitsFast (kf f : Float) : Option UInt32 := floatBitsFast (kf * f)
+
+/-- `columnBitsOfFloats`, with no rationals for a column of ordinary floats about the origin `⟨0, 0⟩` scaled by a power of two. Lean cannot reason about `Float.toFloat32`, so that it computes the same is tested, not proved. -/
+def columnBitsOfFloatsFast (k : Rat) (origin : Pt) (x lo hi : Float) : Option (UInt32 × UInt32 × UInt32) :=
+  match (if origin.x == 0 && origin.y == 0 then powerOfTwoFloat k else none) with
+  | some kf =>
+    match scaledFloatBitsFast kf x, scaledFloatBitsFast kf lo, scaledFloatBitsFast kf hi with
     | some a, some b, some c => some (a, b, c)
-    | _, _, _ => (Column.ofFloats x lo hi).map (columnBits origin)
-  else (Column.ofFloats x lo hi).map (columnBits origin)
+    | _, _, _ => (scaledColumn k x lo hi).map (columnBits origin)
+  | none => (scaledColumn k x lo hi).map (columnBits origin)
 
-/-- The words of the column whose values are the exact values of the floats, or `none` when one of them is not finite. -/
+/-- The words of the column whose values are the exact values of the floats, scaled by `k`, or `none` when one of them is not finite. -/
 @[implemented_by columnBitsOfFloatsFast]
-def columnBitsOfFloats (origin : Pt) (x lo hi : Float) : Option (UInt32 × UInt32 × UInt32) :=
-  (Column.ofFloats x lo hi).map (columnBits origin)
+def columnBitsOfFloats (k : Rat) (origin : Pt) (x lo hi : Float) : Option (UInt32 × UInt32 × UInt32) :=
+  (scaledColumn k x lo hi).map (columnBits origin)
 
-/-- `w` followed by the stroke words of the next `k` triples of `data` from index `i`, as `packedEnvelopeWordsFrom` gives them, written straight into the bytes. -/
-def packedEnvelopeBytesFrom (origin : Pt) (data : FloatArray) :
+/-- `w` followed by the stroke words of the next `n` triples of `data` from index `i`, scaled by `k`, as `packedEnvelopeWordsFrom` gives them, written straight into the bytes. -/
+def packedEnvelopeBytesFrom (k : Rat) (origin : Pt) (data : FloatArray) :
     Nat → Nat → Option (UInt32 × UInt32 × UInt32) → Words → Words
   | 0, _, _, w => w
-  | k + 1, i, prev, w =>
+  | n + 1, i, prev, w =>
     if h : i + 2 < data.size then
-      match columnBitsOfFloats origin data[i] data[i + 1] data[i + 2] with
-      | none => packedEnvelopeBytesFrom origin data k (i + 3) none w
-      | some b => packedEnvelopeBytesFrom origin data k (i + 3) (some b) (pushColumn w prev b)
+      match columnBitsOfFloats k origin data[i] data[i + 1] data[i + 2] with
+      | none => packedEnvelopeBytesFrom k origin data n (i + 3) none w
+      | some b => packedEnvelopeBytesFrom k origin data n (i + 3) (some b) (pushColumn w prev b)
     else w
 
-/-- The stroke words of a packed envelope as bytes. -/
-def packedEnvelopeBytes (origin : Pt) (data : FloatArray) : Words :=
-  packedEnvelopeBytesFrom origin data (data.size / 3) 0 none (Words.empty (36 * (data.size / 3)))
+/-- The stroke words of a packed envelope scaled by `k`, as bytes. -/
+def packedEnvelopeBytes (k : Rat) (origin : Pt) (data : FloatArray) : Words :=
+  packedEnvelopeBytesFrom k origin data (data.size / 3) 0 none (Words.empty (36 * (data.size / 3)))
 
 /-- The shape that a clipped shape clips, through any number of clips. -/
 def unclipShape : Shape → Shape
@@ -340,7 +360,8 @@ def unclipShape : Shape → Shape
 def tessellateStroke (origin : Pt) (c : Command) : List UInt32 :=
   match unclipShape c.shape with
   | .marker .circle p r => discStrokeWords origin p (discQuarter r)
-  | .packedEnvelope data => packedEnvelopeWords origin data
+  | .packedEnvelope data => packedEnvelopeWords 1 origin data
+  | .scaledPackedEnvelope k data => packedEnvelopeWords k origin data
   | s =>
     match strokeVertices s with
     | [] => []
@@ -349,7 +370,8 @@ def tessellateStroke (origin : Pt) (c : Command) : List UInt32 :=
 /-- `tessellateStroke` as `Words`; a packed envelope is written straight into the bytes, with no list of words. -/
 def tessellateStrokeWords (origin : Pt) (c : Command) : Words :=
   match unclipShape c.shape with
-  | .packedEnvelope data => packedEnvelopeBytes origin data
+  | .packedEnvelope data => packedEnvelopeBytes 1 origin data
+  | .scaledPackedEnvelope k data => packedEnvelopeBytes k origin data
   | _ => Words.ofList (tessellateStroke origin c)
 
 end Inkproof.Gpu

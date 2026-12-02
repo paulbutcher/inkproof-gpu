@@ -3,6 +3,7 @@ Copyright (c) 2026 Paul Butcher. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 import Inkproof.Gpu.Tessellate
+import Inkproof.Scene.Scale
 
 namespace Inkproof.Gpu
 
@@ -135,38 +136,74 @@ theorem triangles_packedEnvelope (data : FloatArray) :
   simp only [triangles, packedItems]
   exact (envelopeTriangles_packed _).1
 
+theorem scaledColumns_cons (k : Rat) (x lo hi : Float) (rest : List Float) :
+    scaledColumns k (x :: lo :: hi :: rest) = scaledColumn k x lo hi :: scaledColumns k rest := rfl
+
+theorem scaledColumns_short (k : Rat) (l : List Float) (h : l.length < 3) : scaledColumns k l = [] := by
+  simp [scaledColumns, packedColumns_short l h]
+
+/-- Scaling by one changes no column. -/
+theorem scaledColumns_one (l : List Float) : scaledColumns 1 l = packedColumns l := by
+  simp only [scaledColumns]
+  rw [List.map_congr_left (g := id)]
+  · simp
+  · intro o _
+    cases o with
+    | none => rfl
+    | some c => simp [Column.scale, Rat.one_mul]
+
+theorem envelopeItems_map (f : Column → Column) (l : List (Option Column)) (b : Bool) :
+    envelopeItems b (l.map (Option.map f)) = (envelopeItems b l).map (Item.map f) := by
+  induction l generalizing b with
+  | nil => simp [envelopeItems]
+  | cons o l ih =>
+    cases o <;> cases b <;> simp [envelopeItems, ih, Item.map]
+
+/-- The triangles of a scaled packed envelope are those of its scaled columns, read in order. -/
+theorem triangles_scaledPackedEnvelope (k : Rat) (data : FloatArray) :
+    triangles (.scaledPackedEnvelope k data) = packedTriangles none (scaledColumns k data.data.toList) := by
+  simp only [triangles, scaledPackedItems, packedItems, scaledColumns, ← envelopeItems_map]
+  exact (envelopeTriangles_packed _).1
+
 theorem foldl_append_toArray (w : Tri → List UInt32) (ts : List Tri) (acc : Array UInt32) :
     (ts.foldl (fun a t => a ++ (w t).toArray) acc).toList = acc.toList ++ ts.flatMap w := by
   induction ts generalizing acc with
   | nil => simp
   | cons t ts ih => simp [List.foldl_cons, ih]
 
-theorem packedEnvelopeWordsFrom_eq (origin : Pt) (prev : Option Column) (acc : Array UInt32) (l : List Float) :
-    (packedEnvelopeWordsFrom origin prev acc l).toList =
-      acc.toList ++ (packedTriangles prev (packedColumns l)).flatMap (plainTriWords origin) := by
-  induction prev, acc, l using packedEnvelopeWordsFrom.induct origin with
+theorem packedEnvelopeWordsFrom_eq (k : Rat) (origin : Pt) (prev : Option Column) (acc : Array UInt32) (l : List Float) :
+    (packedEnvelopeWordsFrom k origin prev acc l).toList =
+      acc.toList ++ (packedTriangles prev (scaledColumns k l)).flatMap (plainTriWords origin) := by
+  induction prev, acc, l using packedEnvelopeWordsFrom.induct k origin with
   | case1 prev acc x lo hi rest h ih =>
-    rw [packedEnvelopeWordsFrom, packedColumns_cons, h]
+    rw [packedEnvelopeWordsFrom, scaledColumns_cons, h]
     simp [ih, packedTriangles]
   | case2 prev acc x lo hi rest c h ts ih =>
-    rw [packedEnvelopeWordsFrom, packedColumns_cons, h]
+    rw [packedEnvelopeWordsFrom, scaledColumns_cons, h]
     simp only [packedTriangles]
     rw [ih, foldl_append_toArray]
     simp [ts, List.flatMap_append]
   | case3 l prev acc h =>
     match l, h with
-    | [], _ => simp [packedEnvelopeWordsFrom, packedColumns, packedTriangles]
-    | [_], _ => simp [packedEnvelopeWordsFrom, packedColumns, packedTriangles]
-    | [_, _], _ => simp [packedEnvelopeWordsFrom, packedColumns, packedTriangles]
+    | [], _ => simp [packedEnvelopeWordsFrom, scaledColumns, packedColumns, packedTriangles]
+    | [_], _ => simp [packedEnvelopeWordsFrom, scaledColumns, packedColumns, packedTriangles]
+    | [_, _], _ => simp [packedEnvelopeWordsFrom, scaledColumns, packedColumns, packedTriangles]
     | _ :: _ :: _ :: _, h => exact absurd rfl (h _ _ _ _)
 
 theorem plainTriWords_eq (origin : Pt) (t : Tri) :
     plainTriWords origin t = (Vtx.plain t.a).words origin ++ (Vtx.plain t.b).words origin ++ (Vtx.plain t.c).words origin := rfl
 
 /-- A packed envelope's stroke words are those of its stroke vertices, in order. -/
-theorem packedEnvelopeWords_eq (origin : Pt) (data : FloatArray) :
-    packedEnvelopeWords origin data = (strokeVertices (.packedEnvelope data)).flatMap (Vtx.words origin) := by
-  rw [packedEnvelopeWords, packedEnvelopeWordsFrom_eq, ← triangles_packedEnvelope]
+theorem packedEnvelopeWords_one_eq (origin : Pt) (data : FloatArray) :
+    packedEnvelopeWords 1 origin data = (strokeVertices (.packedEnvelope data)).flatMap (Vtx.words origin) := by
+  rw [packedEnvelopeWords, packedEnvelopeWordsFrom_eq, scaledColumns_one, ← triangles_packedEnvelope]
+  simp only [strokeVertices, List.nil_append, List.flatMap_assoc, List.nil_append]
+  rfl
+
+/-- A scaled packed envelope's stroke words are those of its stroke vertices, in order. -/
+theorem packedEnvelopeWords_eq (k : Rat) (origin : Pt) (data : FloatArray) :
+    packedEnvelopeWords k origin data = (strokeVertices (.scaledPackedEnvelope k data)).flatMap (Vtx.words origin) := by
+  rw [packedEnvelopeWords, packedEnvelopeWordsFrom_eq, ← triangles_scaledPackedEnvelope]
   simp only [strokeVertices, List.nil_append, List.flatMap_assoc, List.nil_append]
   rfl
 
@@ -206,17 +243,17 @@ theorem pushColumn_data (origin : Pt) (w : Words) (pc : Option Column) (c : Colu
   | some a => simp [pushColumn, pushPlainVerts_data, packedTriangles, column_words, join_words, List.flatMap_append]
 
 /-- The words of a column of floats are those of the column of their exact values. -/
-theorem columnBitsOfFloats_eq (origin : Pt) (x lo hi : Float) :
-    columnBitsOfFloats origin x lo hi = (Column.ofFloats x lo hi).map (columnBits origin) := rfl
+theorem columnBitsOfFloats_eq (k : Rat) (origin : Pt) (x lo hi : Float) :
+    columnBitsOfFloats k origin x lo hi = (scaledColumn k x lo hi).map (columnBits origin) := rfl
 
-theorem packedEnvelopeBytesFrom_data (origin : Pt) (data : FloatArray) (k : Nat) :
+theorem packedEnvelopeBytesFrom_data (q : Rat) (origin : Pt) (data : FloatArray) (k : Nat) :
     ∀ (i : Nat) (pc : Option Column) (w : Words), i + 3 * k ≤ data.size →
-      (packedEnvelopeBytesFrom origin data k i (pc.map (columnBits origin)) w).bytes.data.toList =
+      (packedEnvelopeBytesFrom q origin data k i (pc.map (columnBits origin)) w).bytes.data.toList =
         w.bytes.data.toList ++
-          ((packedTriangles pc (packedColumns ((data.data.toList.drop i).take (3 * k)))).flatMap
+          ((packedTriangles pc (scaledColumns q ((data.data.toList.drop i).take (3 * k)))).flatMap
             (plainTriWords origin)).flatMap le32 := by
   induction k with
-  | zero => intro i pc w _; simp [packedEnvelopeBytesFrom, packedColumns, packedTriangles]
+  | zero => intro i pc w _; simp [packedEnvelopeBytesFrom, scaledColumns, packedColumns, packedTriangles]
   | succ k ih =>
     intro i pc w hk
     have hsz : data.size = data.data.size := rfl
@@ -234,9 +271,9 @@ theorem packedEnvelopeBytesFrom_data (origin : Pt) (data : FloatArray) (k : Nat)
       simp
     rw [hd, packedEnvelopeBytesFrom]
     simp only [h, ↓reduceDIte]
-    rw [packedColumns_cons]
+    rw [scaledColumns_cons]
     rw [columnBitsOfFloats_eq]
-    cases hc : Column.ofFloats data[i] data[i + 1] data[i + 2] with
+    cases hc : scaledColumn q data[i] data[i + 1] data[i + 2] with
     | none =>
       simp only [Option.map_none, packedTriangles]
       exact ih (i + 3) none w (by omega)
@@ -262,15 +299,30 @@ theorem packedColumns_take (l : List Float) :
     | [_, _], _ => simp [packedColumns]
     | _ :: _ :: _ :: _, h => exact absurd rfl (h _ _ _ _)
 
-theorem packedEnvelopeBytes_data (origin : Pt) (data : FloatArray) :
-    (packedEnvelopeBytes origin data).bytes.data.toList =
-      (packedEnvelopeWords origin data).flatMap le32 := by
-  have := packedEnvelopeBytesFrom_data origin data (data.size / 3) 0 none (Words.empty (36 * (data.size / 3)))
+theorem packedEnvelopeBytes_data (k : Rat) (origin : Pt) (data : FloatArray) :
+    (packedEnvelopeBytes k origin data).bytes.data.toList =
+      (packedEnvelopeWords k origin data).flatMap le32 := by
+  have := packedEnvelopeBytesFrom_data k origin data (data.size / 3) 0 none (Words.empty (36 * (data.size / 3)))
     (by omega)
   simp only [Option.map_none] at this
-  rw [packedEnvelopeBytes, this, List.drop_zero, show data.size = data.data.toList.length from (Array.length_toList).symm, packedColumns_take, packedEnvelopeWords, packedEnvelopeWordsFrom_eq]
+  rw [packedEnvelopeBytes, this, List.drop_zero, show data.size = data.data.toList.length from (Array.length_toList).symm, scaledColumns, packedColumns_take, ← scaledColumns, packedEnvelopeWords, packedEnvelopeWordsFrom_eq]
   simp [Words.empty]
   rfl
+
+/-- A scaled packed envelope's stroke words are those of the envelope of its columns scaled by the rational `k`. -/
+theorem packedEnvelopeWords_scaled (k : Rat) (origin : Pt) (data : FloatArray) :
+    packedEnvelopeWords k origin data =
+      (strokeVertices (.envelope ((packedItems data).map (Item.map (Column.scale k))))).flatMap (Vtx.words origin) :=
+  packedEnvelopeWords_eq k origin data
+
+/-- A packed envelope scaled by any `k` is drawn with the words of its columns scaled exactly by `k`, as its rational scaling would be. -/
+theorem tessellateStroke_scale_packedEnvelope (k : Rat) (origin : Pt) (layer : Nat) (color : Shading) (data : FloatArray) :
+    tessellateStroke origin ⟨layer, color, (Shape.packedEnvelope data).scale k⟩ =
+      (strokeVertices (.envelope ((packedItems data).map (Item.map (Column.scale k))))).flatMap (Vtx.words origin) := by
+  rw [← packedEnvelopeWords_scaled, Shape.scale_packedEnvelope]
+  split
+  · next h => subst h; simp [tessellateStroke, unclipShape]
+  · simp [tessellateStroke, unclipShape]
 
 /-- A command's stroke words are those of its stroke vertices, in order. -/
 theorem tessellateStroke_eq (origin : Pt) (c : Command) :
@@ -280,7 +332,8 @@ theorem tessellateStroke_eq (origin : Pt) (c : Command) :
   generalize unclipShape c.shape = s
   split
   · next p r => exact discStrokeWords_eq origin p _
-  · next d => exact packedEnvelopeWords_eq origin d
+  · next d => exact packedEnvelopeWords_one_eq origin d
+  · next k d => exact packedEnvelopeWords_eq k origin d
   · next h h2 =>
     split
     · next h' => rw [h']; rfl
@@ -622,6 +675,9 @@ theorem region_sub_triangles : ∀ (s : Shape), Polygonal s → ∀ p : Pt, s.re
   | .packedEnvelope data, _, p, h =>
     chain_sub_chainTriangles (fun _ _ h => span_sub_spanTriangles h)
       (fun _ _ _ h => span_sub_spanTriangles h) (packedItems data) p h
+  | .scaledPackedEnvelope k data, _, p, h =>
+    chain_sub_chainTriangles (fun _ _ h => span_sub_spanTriangles h)
+      (fun _ _ _ h => span_sub_spanTriangles h) (scaledPackedItems k data) p h
   | .area y0 items, _, p, h =>
     chain_sub_chainTriangles (fun _ _ h => span_sub_spanTriangles h)
       (fun _ _ _ h => span_sub_areaTriangles h) items p h
@@ -687,12 +743,19 @@ theorem tessellateStrokeWords_eq (origin : Pt) (c : Command) :
   unfold tessellateStrokeWords
   split
   · next d h =>
-    have hs : tessellateStroke origin c = packedEnvelopeWords origin d := by simp [tessellateStroke, h]
+    have hs : tessellateStroke origin c = packedEnvelopeWords 1 origin d := by simp [tessellateStroke, h]
     rw [hs]
     refine Words.mk.injEq _ _ _ _ |>.mpr ?_
     apply ByteArray.ext
     apply Array.ext'
-    exact packedEnvelopeBytes_data origin d
+    exact packedEnvelopeBytes_data 1 origin d
+  · next k d h =>
+    have hs : tessellateStroke origin c = packedEnvelopeWords k origin d := by simp [tessellateStroke, h]
+    rw [hs]
+    refine Words.mk.injEq _ _ _ _ |>.mpr ?_
+    apply ByteArray.ext
+    apply Array.ext'
+    exact packedEnvelopeBytes_data k origin d
   · rfl
 
 end Inkproof.Gpu

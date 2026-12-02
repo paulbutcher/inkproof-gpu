@@ -461,7 +461,40 @@ def main (args : List String) : IO UInt32 :=
           | _ => scale (a.toFloat) e
         ((if neg then -f else f), g)) fun f =>
         let spec := (Inkproof.Scene.Column.ofFloats f f f).map (Inkproof.Gpu.columnBits ⟨0, 0⟩)
-        check (Inkproof.Gpu.columnBitsOfFloatsFast ⟨0, 0⟩ f f f == spec) s!"{f.toBits}"⟩,
+        check (Inkproof.Gpu.columnBitsOfFloatsFast 1 ⟨0, 0⟩ f f f == spec) s!"{f.toBits}"⟩,
+    ⟨"a scaled column of floats is written as the words of its exact values",
+      forAll 400 (fun g =>
+        let (a, g) := g.below 4294967296
+        let (b, g) := g.below 4294967296
+        let (e, g) := g.below 200
+        let (j, g) := g.below 9
+        let (neg, g) := g.oneIn 2
+        let f : Float := ((a * 2097152 + b % 2097152).toFloat) * (2 : Float) ^ (e.toFloat - 130)
+        let k : Rat := match j with
+          | 0 => 2 | 1 => 1 / 2 | 2 => 4 | 3 => 1 / 1024 | 4 => 3 / 2 | 5 => 0 | 6 => -2 | 7 => 1 | _ => 2 ^ 70
+        (((if neg then -f else f), k), g)) fun (f, k) =>
+        let spec := (Inkproof.Gpu.scaledColumn k f f f).map (Inkproof.Gpu.columnBits ⟨0, 0⟩)
+        check (Inkproof.Gpu.columnBitsOfFloatsFast k ⟨0, 0⟩ f f f == spec) s!"{f.toBits} {k}"⟩,
+    ⟨"a scaled packed envelope has the stroke words of its scaled items, as words and as bytes",
+      let color : Inkproof.Scene.Shading := .flat ⟨0, 0, 0, 255⟩
+      forAll 40 (fun g =>
+        let (n, g) := g.below 30
+        let (cols, g) := Rng.array g n fun g =>
+          let (a, g) := g.below 2000
+          let (b, g) := g.below 2000
+          let (gap, g) := g.oneIn 5
+          ((gap, a.toFloat / 7 - 100, b.toFloat / 13 - 70, (a + b).toFloat / 11), g)
+        let (j, g) := g.below 5
+        let (ox, g) := g.below 3
+        ((cols.toList, j, ox), g)) fun (cols, j, ox) =>
+        let k : Rat := match j with | 0 => 2 | 1 => 1 / 2 | 2 => 3 / 2 | 3 => 1 | _ => -1
+        let data : FloatArray := ⟨(cols.flatMap fun (gap, x, lo, hi) =>
+          if gap then [0.0 / 0.0, 0.0 / 0.0, 0.0 / 0.0] else [x, lo, hi]).toArray⟩
+        let scaled : Inkproof.Scene.Command := ⟨0, color, .scaledPackedEnvelope k data⟩
+        let items : Inkproof.Scene.Command := ⟨0, color, .envelope (Inkproof.Scene.scaledPackedItems k data)⟩
+        let o : Inkproof.Scene.Pt := ⟨Int.ofNat ox, 0⟩
+        check (Inkproof.Gpu.tessellateStroke o scaled == Inkproof.Gpu.tessellateStroke o items
+          && Inkproof.Gpu.tessellateStrokeWords o scaled == Words.ofList (Inkproof.Gpu.tessellateStroke o scaled)) "words differ"⟩,
     ⟨"a packed envelope of many columns is tessellated without deep recursion",
       let n := 20000
       let data : FloatArray := ⟨((List.range n).flatMap fun i => [i.toFloat, 0, (i % 9).toFloat + 1]).toArray⟩

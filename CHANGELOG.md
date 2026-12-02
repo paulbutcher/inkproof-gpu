@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.32.0]
+
+- Draws Scene's `Shape.scaledPackedEnvelope` (inkproof-scene 0.37.0) from its flat array and scale factor, with no rational per column when the factor is a power of two; `packedEnvelopeWords` and `packedEnvelopeBytes` take the factor as their first argument.
+
 ## [0.31.0]
 
 - `tessellateStrokeWords` and `Layer.strokeCutMany` take a packed envelope's column words straight from the floats, with no rationals, about 12 times faster under Lasm; the words are unchanged.
