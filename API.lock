@@ -622,11 +622,13 @@ def Inkproof.Gpu.retainedTiles : Inkproof.Gpu.TileKey → List Inkproof.Gpu.Laye
 theorem Inkproof.Gpu.retainedTiles_eq : ∀ (key : Inkproof.Gpu.TileKey) (layers : List Inkproof.Gpu.Layer) (extra : List Inkproof.Gpu.Tile), Inkproof.Gpu.retainedTiles key layers extra = List.map key.tile layers ++ extra
 theorem Inkproof.Gpu.ring_pairs_length : ∀ {α : Type} (l : List α), (l.zip (List.drop 1 l ++ List.take 1 l)).length = l.length
 def Inkproof.Gpu.scaledColumn : Rat → Float → Float → Float → Option Inkproof.Scene.Column
+theorem Inkproof.Gpu.scaledColumn_eq : ∀ (k : Rat) (x lo hi : Float), Inkproof.Gpu.scaledColumn k x lo hi = Option.map (Inkproof.Scene.Column.scale k) (Inkproof.Scene.Column.ofFloats x lo hi)
 def Inkproof.Gpu.scaledColumns : Rat → List Float → List (Option Inkproof.Scene.Column)
 theorem Inkproof.Gpu.scaledColumns_cons : ∀ (k : Rat) (x lo hi : Float) (rest : List Float), Inkproof.Gpu.scaledColumns k (x :: lo :: hi :: rest) = Inkproof.Gpu.scaledColumn k x lo hi :: Inkproof.Gpu.scaledColumns k rest
 theorem Inkproof.Gpu.scaledColumns_one : ∀ (l : List Float), Inkproof.Gpu.scaledColumns 1 l = Inkproof.Scene.packedColumns l
 theorem Inkproof.Gpu.scaledColumns_short : ∀ (k : Rat) (l : List Float), l.length < 3 → Inkproof.Gpu.scaledColumns k l = []
 def Inkproof.Gpu.scaledFloatBitsFast : Float → Float → Option UInt32
+theorem Inkproof.Gpu.scaledFloatBitsFast_eq : ∀ (kf f : Float), Inkproof.Gpu.scaledFloatBitsFast kf f = Inkproof.Gpu.floatBitsFast (kf * f)
 def Inkproof.Gpu.segVertices : Inkproof.Scene.Pt → Inkproof.Scene.Pt → List Inkproof.Gpu.Vtx
 theorem Inkproof.Gpu.segVertices_eq : ∀ (a b : Inkproof.Scene.Pt), Inkproof.Gpu.segVertices a b = [{ pos := a, dir := a.dir b, kx := 0, ky := -1 }, { pos := b, dir := a.dir b, kx := 0, ky := -1 }, { pos := a, dir := a.dir b, kx := 0, ky := 1 }, { pos := b, dir := a.dir b, kx := 0, ky := 1 }, { pos := a, dir := a.dir b, kx := 0, ky := 1 }, { pos := b, dir := a.dir b, kx := 0, ky := -1 }]
 theorem Inkproof.Gpu.segVertices_length : ∀ (a b : Inkproof.Scene.Pt), (Inkproof.Gpu.segVertices a b).length = 6

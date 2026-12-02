@@ -256,6 +256,9 @@ def scaledColumns (k : Rat) (l : List Float) : List (Option Column) :=
 def scaledColumn (k : Rat) (x lo hi : Float) : Option Column :=
   (Column.ofFloats x lo hi).map (Column.scale k)
 
+theorem scaledColumn_eq (k : Rat) (x lo hi : Float) :
+    scaledColumn k x lo hi = (Column.ofFloats x lo hi).map (Column.scale k) := rfl
+
 /-- The words of a triangle's vertices as stroke vertices with no offset. -/
 def plainTriWords (origin : Pt) (t : Tri) : List UInt32 :=
   (Vtx.plain t.a).words origin ++ (Vtx.plain t.b).words origin ++ (Vtx.plain t.c).words origin
@@ -312,7 +315,7 @@ def floatBitsFast (f : Float) : Option UInt32 :=
   else if 8.673617379884035e-19 ≤ f.abs && f.abs < 9007199254740992.0 then some f.toFloat32.toBits
   else none
 
-/-- The float `k` is when it is a power of two between 2^-60 and 2^60, which multiplies a float exactly. -/
+/-- The float `k` is when it is a power of two between 2^-60 and 2^60, which multiplies a float exactly. Lean cannot reason about float division, so that it is `k` is tested, not proved. -/
 def powerOfTwoFloat (k : Rat) : Option Float :=
   let isPow (n : Nat) : Bool := n != 0 && n < 1152921504606846976 && n &&& (n - 1) == 0
   if 0 < k.num && isPow k.num.toNat && isPow k.den then
@@ -321,6 +324,8 @@ def powerOfTwoFloat (k : Rat) : Option Float :=
 
 /-- The word of `k * f`, as `ratToFloat32` gives it for the exact value, without going through a rational, when `k` is a power of two the float `kf` holds and `f` is an ordinary float: the product is then exact. -/
 def scaledFloatBitsFast (kf f : Float) : Option UInt32 := floatBitsFast (kf * f)
+
+theorem scaledFloatBitsFast_eq (kf f : Float) : scaledFloatBitsFast kf f = floatBitsFast (kf * f) := rfl
 
 /-- `columnBitsOfFloats`, with no rationals for a column of ordinary floats about the origin `⟨0, 0⟩` scaled by a power of two. Lean cannot reason about `Float.toFloat32`, so that it computes the same is tested, not proved. -/
 def columnBitsOfFloatsFast (k : Rat) (origin : Pt) (x lo hi : Float) : Option (UInt32 × UInt32 × UInt32) :=
