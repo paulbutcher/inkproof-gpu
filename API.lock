@@ -82,11 +82,14 @@ structure Inkproof.Gpu.Layer : Type
 def Inkproof.Gpu.Layer.Sound : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Layer → Prop
 def Inkproof.Gpu.Layer.build : (Inkproof.Scene.Command → List UInt32) → Inkproof.Scene.DisplayList → Inkproof.Gpu.Layer
 def Inkproof.Gpu.Layer.buildWords : (Inkproof.Scene.Command → Inkproof.Gpu.Words) → Inkproof.Scene.DisplayList → Inkproof.Gpu.Layer
+theorem Inkproof.Gpu.Layer.buildWords_list : ∀ (words : Inkproof.Scene.Command → Inkproof.Gpu.Words) (list : Inkproof.Scene.DisplayList), (Inkproof.Gpu.Layer.buildWords words list).list = list
+theorem Inkproof.Gpu.Layer.buildWords_words : ∀ (words : Inkproof.Scene.Command → Inkproof.Gpu.Words) (list : Inkproof.Scene.DisplayList), (Inkproof.Gpu.Layer.buildWords words list).words = List.map words list.paintOrder
 theorem Inkproof.Gpu.Layer.build_sound : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), Inkproof.Gpu.Layer.Sound tess (Inkproof.Gpu.Layer.build tess list)
 theorem Inkproof.Gpu.Layer.build_words : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), (Inkproof.Gpu.Layer.build tess list).words = List.map (fun c => Inkproof.Gpu.Words.ofList (tess c)) list.paintOrder
 def Inkproof.Gpu.Layer.cut : (Inkproof.Scene.Command → List UInt32) → Inkproof.Scene.DisplayList → List Inkproof.Gpu.Layer
 def Inkproof.Gpu.Layer.cutMany : (Inkproof.Scene.Command → List UInt32) → List Inkproof.Scene.DisplayList → List (List Inkproof.Gpu.Layer)
 def Inkproof.Gpu.Layer.cutManyWords : (Inkproof.Scene.Command → Inkproof.Gpu.Words) → List Inkproof.Scene.DisplayList → List (List Inkproof.Gpu.Layer)
+theorem Inkproof.Gpu.Layer.cutManyWords_eq : ∀ (words : Inkproof.Scene.Command → Inkproof.Gpu.Words) (lists : List Inkproof.Scene.DisplayList), Inkproof.Gpu.Layer.cutManyWords words lists = List.map (fun k => List.map (fun l => Inkproof.Gpu.Layer.buildWords words (Array.filter (fun c => c.layer == k) l)) lists) (Inkproof.Gpu.layerKeys (List.flatMap (fun l => List.map (fun x => x.layer) l.toList) lists))
 theorem Inkproof.Gpu.Layer.cutMany_draws : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (lists : List Inkproof.Scene.DisplayList), Inkproof.Gpu.frameDraws tess (List.map (Inkproof.Gpu.Layer.pixelTile w h) (Inkproof.Gpu.Layer.cutMany tess lists).flatten) = Inkproof.Gpu.frameDraws tess [Inkproof.Gpu.pixelStrokeTile w h (Inkproof.Gpu.DisplayList.concat lists)]
 theorem Inkproof.Gpu.Layer.cutMany_eq : ∀ (tess : Inkproof.Scene.Command → List UInt32) (lists : List Inkproof.Scene.DisplayList), Inkproof.Gpu.Layer.cutMany tess lists = List.map (fun k => List.map (fun l => Inkproof.Gpu.Layer.build tess (Inkproof.Gpu.onLayer✝ k l)) lists) (Inkproof.Gpu.layerKeys (List.flatMap (fun l => List.map (fun x => x.layer) l.toList) lists))
 theorem Inkproof.Gpu.Layer.cutMany_length : ∀ (tess : Inkproof.Scene.Command → List UInt32) (lists : List Inkproof.Scene.DisplayList) (g : List Inkproof.Gpu.Layer), g ∈ Inkproof.Gpu.Layer.cutMany tess lists → g.length = lists.length
@@ -97,6 +100,7 @@ theorem Inkproof.Gpu.Layer.cutMany_sound : ∀ (tess : Inkproof.Scene.Command �
 theorem Inkproof.Gpu.Layer.cutMany_stacked : ∀ (tess : Inkproof.Scene.Command → List UInt32) (lists : List Inkproof.Scene.DisplayList), Inkproof.Gpu.DisplayList.Stacked (List.map (fun x => x.list) (Inkproof.Gpu.Layer.cutMany tess lists).flatten)
 theorem Inkproof.Gpu.Layer.cutMany_viewDraws : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (v : Inkproof.Gpu.View) (plot : Inkproof.Scene.Rect) (lists : List Inkproof.Scene.DisplayList), Inkproof.Gpu.frameDraws tess (List.map (Inkproof.Gpu.Layer.viewTile w h v plot) (Inkproof.Gpu.Layer.cutMany tess lists).flatten) = Inkproof.Gpu.frameDraws tess [Inkproof.Gpu.viewTile w h v plot (Inkproof.Gpu.DisplayList.concat lists)]
 def Inkproof.Gpu.Layer.cutWords : (Inkproof.Scene.Command → Inkproof.Gpu.Words) → Inkproof.Scene.DisplayList → List Inkproof.Gpu.Layer
+theorem Inkproof.Gpu.Layer.cutWords_eq : ∀ (words : Inkproof.Scene.Command → Inkproof.Gpu.Words) (list : Inkproof.Scene.DisplayList), Inkproof.Gpu.Layer.cutWords words list = List.map (fun g => Inkproof.Gpu.Layer.buildWords words g.toArray) (Inkproof.Gpu.layerRuns list.paintOrder)
 theorem Inkproof.Gpu.Layer.cut_draws : ∀ (tess : Inkproof.Scene.Command → List UInt32) (w h : Nat) (list : Inkproof.Scene.DisplayList), Inkproof.Gpu.frameDraws tess (List.map (Inkproof.Gpu.Layer.pixelTile w h) (Inkproof.Gpu.Layer.cut tess list)) = Inkproof.Gpu.frameDraws tess [Inkproof.Gpu.pixelStrokeTile w h list]
 theorem Inkproof.Gpu.Layer.cut_lists : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), List.map (fun x => x.list) (Inkproof.Gpu.Layer.cut tess list) = List.map List.toArray (Inkproof.Gpu.layerRuns list.paintOrder)
 theorem Inkproof.Gpu.Layer.cut_paintOrder : ∀ (tess : Inkproof.Scene.Command → List UInt32) (list : Inkproof.Scene.DisplayList), (Inkproof.Gpu.DisplayList.concat (List.map (fun x => x.list) (Inkproof.Gpu.Layer.cut tess list))).paintOrder = list.paintOrder
@@ -352,6 +356,7 @@ theorem Inkproof.Gpu.Vtx.words_split : ∀ (origin : Inkproof.Scene.Pt) (v : Ink
 structure Inkproof.Gpu.Words : Type
 theorem Inkproof.Gpu.Words.aligned : ∀ (self : Inkproof.Gpu.Words), self.bytes.size % 4 = 0
 field Inkproof.Gpu.Words.bytes : Inkproof.Gpu.Words → ByteArray
+theorem Inkproof.Gpu.Words.bytes_empty : ∀ (n : Nat), (Inkproof.Gpu.Words.empty n).bytes.data.toList = []
 theorem Inkproof.Gpu.Words.bytes_ofList : ∀ (ws : List UInt32), (Inkproof.Gpu.Words.ofList ws).bytes.data.toList = List.flatMap Inkproof.Gpu.le32 ws
 theorem Inkproof.Gpu.Words.bytes_push : ∀ (w : Inkproof.Gpu.Words) (n : UInt32), (w.push n).bytes.data.toList = w.bytes.data.toList ++ Inkproof.Gpu.le32 n
 def Inkproof.Gpu.Words.empty : Nat → Inkproof.Gpu.Words

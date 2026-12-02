@@ -74,6 +74,8 @@ theorem size_pushLe32 (b : ByteArray) (n : UInt32) : (pushLe32 b n).size = b.siz
 /-- No words, with room for `n` of them. -/
 def Words.empty (n : Nat) : Words := ⟨ByteArray.emptyWithCapacity (4 * n), rfl⟩
 
+theorem Words.bytes_empty (n : Nat) : (Words.empty n).bytes.data.toList = [] := rfl
+
 /-- `w` followed by the word `n`. -/
 def Words.push : Words → UInt32 → Words
   | ⟨b, h⟩, n => ⟨pushLe32 b n, by rw [size_pushLe32]; omega⟩

@@ -25,6 +25,20 @@ theorem Layer.stroke_sound (list : Scene.DisplayList) :
     (Layer.stroke list).Sound (tessellateStroke ⟨0, 0⟩) := by
   rw [Layer.stroke_eq]; rfl
 
+theorem Layer.buildWords_list (words : Scene.Command → Words) (list : Scene.DisplayList) :
+    (Layer.buildWords words list).list = list := rfl
+
+theorem Layer.buildWords_words (words : Scene.Command → Words) (list : Scene.DisplayList) :
+    (Layer.buildWords words list).words = list.paintOrder.map words := rfl
+
+theorem Layer.cutWords_eq (words : Scene.Command → Words) (list : Scene.DisplayList) :
+    Layer.cutWords words list = (layerRuns list.paintOrder).map fun g => Layer.buildWords words g.toArray := rfl
+
+theorem Layer.cutManyWords_eq (words : Scene.Command → Words) (lists : List Scene.DisplayList) :
+    Layer.cutManyWords words lists =
+      (layerKeys (lists.flatMap fun l => l.toList.map (·.layer))).map fun k =>
+        lists.map fun l => Layer.buildWords words (l.filter fun c => c.layer == k) := rfl
+
 theorem Layer.build_words (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) :
     (Layer.build tess list).words = list.paintOrder.map fun c => Words.ofList (tess c) := rfl
 
