@@ -138,13 +138,17 @@ structure Layer where
   list : Scene.DisplayList
   words : List Words
 
+/-- The layer of `list` whose words are `words`', one per command in paint order. -/
+def Layer.buildWords (words : Scene.Command → Words) (list : Scene.DisplayList) : Layer :=
+  ⟨list, list.paintOrder.map words⟩
+
 /-- The layer of `list` whose words are `tess`'s, one per command in paint order. -/
 def Layer.build (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) : Layer :=
-  ⟨list, list.paintOrder.map fun c => Words.ofList (tess c)⟩
+  Layer.buildWords (fun c => Words.ofList (tess c)) list
 
 /-- The layer of `list` tessellated by `tessellateStroke`, as `strokeFrame` and `viewFrame` draw it. -/
 def Layer.stroke (list : Scene.DisplayList) : Layer :=
-  Layer.build (tessellateStroke ⟨0, 0⟩) list
+  Layer.buildWords (tessellateStrokeWords ⟨0, 0⟩) list
 
 /-- `c` put in front of the run of `runs` it continues, if the run is of its `layer`, or in a run of its own. -/
 def layerRunsStep (c : Scene.Command) : List (List Scene.Command) → List (List Scene.Command)
@@ -155,13 +159,17 @@ def layerRunsStep (c : Scene.Command) : List (List Scene.Command) → List (List
 def layerRuns (cs : List Scene.Command) : List (List Scene.Command) :=
   cs.foldr layerRunsStep []
 
+/-- `list` cut into one layer per `Command.layer` number, lowest first, with the words `words` gives. -/
+def Layer.cutWords (words : Scene.Command → Words) (list : Scene.DisplayList) : List Layer :=
+  (layerRuns list.paintOrder).map fun g => Layer.buildWords words g.toArray
+
 /-- `list` cut into one layer per `Command.layer` number, lowest first, each tessellated by `tess` once. Drawn in order, the pieces paint what `list` paints. -/
 def Layer.cut (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) : List Layer :=
-  (layerRuns list.paintOrder).map fun g => Layer.build tess g.toArray
+  Layer.cutWords (fun c => Words.ofList (tess c)) list
 
 /-- `list` cut into layers by `Command.layer` number, tessellated by `tessellateStroke`, as `Layer.stroke` does for a whole list. -/
 def Layer.strokeCut (list : Scene.DisplayList) : List Layer :=
-  Layer.cut (tessellateStroke ⟨0, 0⟩) list
+  Layer.cutWords (tessellateStrokeWords ⟨0, 0⟩) list
 
 /-- `a` among the strictly ascending `ks`, once. -/
 def insertKey (a : Nat) : List Nat → List Nat
@@ -172,14 +180,18 @@ def insertKey (a : Nat) : List Nat → List Nat
 def layerKeys (ns : List Nat) : List Nat :=
   ns.foldr insertKey []
 
+/-- `Layer.cutMany` with the words `words` gives each command. -/
+def Layer.cutManyWords (words : Scene.Command → Words) (lists : List Scene.DisplayList) : List (List Layer) :=
+  (layerKeys (lists.flatMap fun l => l.toList.map (·.layer))).map fun k =>
+    lists.map fun l => Layer.buildWords words (l.filter fun c => c.layer == k)
+
 /-- Display lists cut into layers by `Command.layer` number together: for each number on a command of any of `lists`, lowest first, one layer per list (empty where that list has none on that number), each tessellated by `tess` once. Drawn in order, flattened, the layers paint what the lists concatenated paint, so index `j` of every group is list `j`. -/
 def Layer.cutMany (tess : Scene.Command → List UInt32) (lists : List Scene.DisplayList) : List (List Layer) :=
-  (layerKeys (lists.flatMap fun l => l.toList.map (·.layer))).map fun k =>
-    lists.map fun l => Layer.build tess (l.filter fun c => c.layer == k)
+  Layer.cutManyWords (fun c => Words.ofList (tess c)) lists
 
 /-- `Layer.cutMany` with `tessellateStroke`, as `Layer.strokeCut` is `Layer.cut`. -/
 def Layer.strokeCutMany (lists : List Scene.DisplayList) : List (List Layer) :=
-  Layer.cutMany (tessellateStroke ⟨0, 0⟩) lists
+  Layer.cutManyWords (tessellateStrokeWords ⟨0, 0⟩) lists
 
 /-- The tile of a layer in device pixels, as `pixelStrokeTile` but with the layer's words. -/
 def Layer.pixelTile (w h : Nat) (l : Layer) : Tile :=

@@ -3,6 +3,7 @@ Copyright (c) 2026 Paul Butcher. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
 import Inkproof.Gpu.Proofs.View
+import Inkproof.Gpu.Proofs.Tessellate
 
 namespace Inkproof.Gpu
 
@@ -13,11 +14,16 @@ def Layer.Sound (tess : Scene.Command → List UInt32) (l : Layer) : Prop :=
 theorem Layer.build_sound (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) :
     (Layer.build tess list).Sound tess := rfl
 
-theorem Layer.stroke_sound (list : Scene.DisplayList) :
-    (Layer.stroke list).Sound (tessellateStroke ⟨0, 0⟩) := rfl
+theorem tessellateStrokeWords_fun : tessellateStrokeWords ⟨0, 0⟩ = fun c => Words.ofList (tessellateStroke ⟨0, 0⟩ c) :=
+  funext (tessellateStrokeWords_eq ⟨0, 0⟩)
 
 theorem Layer.stroke_eq (list : Scene.DisplayList) :
-    Layer.stroke list = Layer.build (tessellateStroke ⟨0, 0⟩) list := rfl
+    Layer.stroke list = Layer.build (tessellateStroke ⟨0, 0⟩) list := by
+  rw [Layer.stroke, Layer.build, tessellateStrokeWords_fun]
+
+theorem Layer.stroke_sound (list : Scene.DisplayList) :
+    (Layer.stroke list).Sound (tessellateStroke ⟨0, 0⟩) := by
+  rw [Layer.stroke_eq]; rfl
 
 theorem Layer.build_words (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) :
     (Layer.build tess list).words = list.paintOrder.map fun c => Words.ofList (tess c) := rfl
@@ -223,7 +229,8 @@ theorem viewLayers_draws (tess : Scene.Command → List UInt32) (w h : Nat) (v :
   rfl
 
 theorem Layer.strokeCut_eq (list : Scene.DisplayList) :
-    Layer.strokeCut list = Layer.cut (tessellateStroke ⟨0, 0⟩) list := rfl
+    Layer.strokeCut list = Layer.cut (tessellateStroke ⟨0, 0⟩) list := by
+  rw [Layer.strokeCut, Layer.cut, tessellateStrokeWords_fun]
 
 theorem layerRunsStep_nil (c : Scene.Command) : layerRunsStep c [] = [[c]] := rfl
 
@@ -270,7 +277,7 @@ theorem layerRuns_spec (cs : List Scene.Command) : (layerRuns cs).flatten = cs �
 /-- The lists of the pieces of a cut are its runs of equal layer in paint order. -/
 theorem Layer.cut_lists (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) :
     (Layer.cut tess list).map (·.list) = (layerRuns list.paintOrder).map List.toArray := by
-  simp [Layer.cut, Layer.build, List.map_map, Function.comp_def]
+  simp [Layer.cut, Layer.cutWords, Layer.buildWords, List.map_map, Function.comp_def]
 
 /-- Each piece of a cut holds the commands of one layer number, and its words are `tess`'s. -/
 theorem Layer.cut_sound (tess : Scene.Command → List UInt32) (list : Scene.DisplayList) :
@@ -407,7 +414,8 @@ theorem Layer.cutMany_eq (tess : Scene.Command → List UInt32) (lists : List Sc
         lists.map fun l => Layer.build tess (onLayer k l) := rfl
 
 theorem Layer.strokeCutMany_eq (lists : List Scene.DisplayList) :
-    Layer.strokeCutMany lists = Layer.cutMany (tessellateStroke ⟨0, 0⟩) lists := rfl
+    Layer.strokeCutMany lists = Layer.cutMany (tessellateStroke ⟨0, 0⟩) lists := by
+  rw [Layer.strokeCutMany, Layer.cutMany, tessellateStrokeWords_fun]
 
 /-- Every group has one layer per input list. -/
 theorem Layer.cutMany_length (tess : Scene.Command → List UInt32) (lists : List Scene.DisplayList) :
@@ -421,7 +429,7 @@ theorem Layer.cutMany_list (tess : Scene.Command → List UInt32) (lists : List 
     (g : List Layer) (hg : g ∈ Layer.cutMany tess lists) :
     ∃ k, (∃ l ∈ lists, ∃ c ∈ l, c.layer = k) ∧ g.map (·.list) = lists.map fun l => l.filter fun c => c.layer == k := by
   obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hg
-  refine ⟨k, ?_, by simp [Layer.build]⟩
+  refine ⟨k, ?_, by simp [Layer.buildWords]⟩
   obtain ⟨l, hl, hm⟩ := List.mem_flatMap.mp ((layerKeys_mem _ k).mp hk)
   obtain ⟨c, hc, he⟩ := List.mem_map.mp hm
   exact ⟨l, hl, c, Array.mem_def.mpr hc, he⟩
@@ -450,7 +458,7 @@ theorem Layer.cutMany_stacked (tess : Scene.Command → List UInt32) (lists : Li
     DisplayList.Stacked ((Layer.cutMany tess lists).flatten.map (·.list)) := by
   have e : (Layer.cutMany tess lists).flatten.map (·.list) =
       (layerKeys (lists.flatMap fun l => l.toList.map (·.layer))).flatMap fun k => lists.map (onLayer k) := by
-    simp [Layer.cutMany_eq, List.flatMap, List.map_flatten, List.map_map, Layer.build, Function.comp_def]
+    simp [Layer.cutMany_eq, List.flatMap, List.map_flatten, List.map_map, Layer.build, Layer.buildWords, Function.comp_def]
   rw [e, DisplayList.Stacked, List.pairwise_flatMap]
   refine ⟨fun k _ => ?_, ?_⟩
   · rw [List.pairwise_map]
@@ -465,7 +473,7 @@ theorem Layer.cutMany_stacked (tess : Scene.Command → List UInt32) (lists : Li
 private theorem cutMany_flat (tess : Scene.Command → List UInt32) (lists : List Scene.DisplayList) :
     (Layer.cutMany tess lists).flatten.map (·.list) =
       (layerKeys (lists.flatMap fun l => l.toList.map (·.layer))).flatMap fun k => lists.map (onLayer k) := by
-  simp [Layer.cutMany_eq, List.flatMap, List.map_flatten, List.map_map, Layer.build, Function.comp_def]
+  simp [Layer.cutMany_eq, List.flatMap, List.map_flatten, List.map_map, Layer.build, Layer.buildWords, Function.comp_def]
 
 /-- The layers of all the groups, flattened, paint in the order of the concatenation of the lists: by layer number, and within one, list by list. -/
 theorem Layer.cutMany_paintOrder (tess : Scene.Command → List UInt32) (lists : List Scene.DisplayList) :
@@ -585,14 +593,14 @@ theorem Layer.cutMany_single (tess : Scene.Command → List UInt32) (list : Scen
       layerKeys ([list].flatMap fun l => l.toList.map (·.layer)) := by
     simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
     exact layerKeys_perm _ _ ((Scene.DisplayList.paintOrder_perm list).map _)
-  rw [Layer.cutMany_eq, Layer.cut, layerRuns_sorted _ hP, hkeys, List.map_map, List.map_map]
+  rw [Layer.cutMany_eq, Layer.cut, Layer.cutWords, layerRuns_sorted _ hP, hkeys, List.map_map, List.map_map]
   refine List.map_congr_left fun k _ => ?_
   simp only [Function.comp_apply, List.map_cons, List.map_nil]
   have : (list.paintOrder.filter fun c => c.layer == k).toArray = onLayer k list := by
     apply Array.toList_inj.mp
     rw [Scene.DisplayList.paintOrder_layer]
     simp [onLayer]
-  rw [this]
+  rw [this]; rfl
 
 /-- Drawing the layers of all groups in pixels, in order, draws what one `pixelStrokeTile` of the lists one after the other draws. -/
 theorem Layer.cutMany_draws (tess : Scene.Command → List UInt32) (w h : Nat) (lists : List Scene.DisplayList) :

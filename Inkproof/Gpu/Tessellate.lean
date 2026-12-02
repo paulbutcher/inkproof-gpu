@@ -2,6 +2,7 @@
 Copyright (c) 2026 Paul Butcher. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 -/
+import Inkproof.Gpu.Words
 import Inkproof.Scene.Line
 
 namespace Inkproof.Gpu
@@ -266,6 +267,53 @@ def packedEnvelopeWordsFrom (origin : Pt) : Option Column → Array UInt32 → L
 def packedEnvelopeWords (origin : Pt) (data : FloatArray) : List UInt32 :=
   (packedEnvelopeWordsFrom origin none #[] data.data.toList).toList
 
+/-- The words of a column's three coordinates, `x`, `lo` and `hi`, relative to `origin`. -/
+def columnBits (origin : Pt) (c : Column) : UInt32 × UInt32 × UInt32 :=
+  ((ratToFloat32 (c.x - origin.x)).toBits, (ratToFloat32 (c.lo - origin.y)).toBits,
+   (ratToFloat32 (c.hi - origin.y)).toBits)
+
+/-- The words of a vertex with no offset after its position. -/
+def plainRest : List UInt32 := (Vtx.plain ⟨0, 0⟩).restWords
+
+/-- The words of the vertices at the position words `vs`, with no offset. -/
+def plainVertsWords (vs : List (UInt32 × UInt32)) : List UInt32 :=
+  vs.flatMap fun p => p.1 :: p.2 :: plainRest
+
+/-- The vertices, as position words, of the triangles from the column with words `a` to the column with words `c`. -/
+def joinVerts (a c : UInt32 × UInt32 × UInt32) : List (UInt32 × UInt32) :=
+  [(a.1, a.2.1), (a.1, a.2.2), (c.1, c.2.1), (c.1, c.2.2), (c.1, c.2.1), (a.1, a.2.2)]
+
+/-- The vertices, as position words, of the triangles of a column alone. -/
+def columnVerts (c : UInt32 × UInt32 × UInt32) : List (UInt32 × UInt32) :=
+  [(c.1, c.2.1), (c.1, c.2.2), (c.1, c.2.1), (c.1, c.2.2), (c.1, c.2.1), (c.1, c.2.2)]
+
+/-- `w` followed by the words of the vertices at the positions `vs`. -/
+def pushPlainVerts (w : Words) (vs : List (UInt32 × UInt32)) : Words :=
+  vs.foldl (fun w p => plainRest.foldl Words.push ((w.push p.1).push p.2)) w
+
+/-- `w` followed by the words of the column `b`, and before them the join from `prev` if there is one. -/
+def pushColumn (w : Words) (prev : Option (UInt32 × UInt32 × UInt32)) (b : UInt32 × UInt32 × UInt32) : Words :=
+  match prev with
+  | some a => pushPlainVerts (pushPlainVerts w (joinVerts a b)) (columnVerts b)
+  | none => pushPlainVerts w (columnVerts b)
+
+/-- `w` followed by the stroke words of the next `k` triples of `data` from index `i`, as `packedEnvelopeWordsFrom` gives them, written straight into the bytes. -/
+def packedEnvelopeBytesFrom (origin : Pt) (data : FloatArray) :
+    Nat → Nat → Option (UInt32 × UInt32 × UInt32) → Words → Words
+  | 0, _, _, w => w
+  | k + 1, i, prev, w =>
+    if h : i + 2 < data.size then
+      match Column.ofFloats data[i] data[i + 1] data[i + 2] with
+      | none => packedEnvelopeBytesFrom origin data k (i + 3) none w
+      | some c =>
+        let b := columnBits origin c
+        packedEnvelopeBytesFrom origin data k (i + 3) (some b) (pushColumn w prev b)
+    else w
+
+/-- The stroke words of a packed envelope as bytes. -/
+def packedEnvelopeBytes (origin : Pt) (data : FloatArray) : Words :=
+  packedEnvelopeBytesFrom origin data (data.size / 3) 0 none (Words.empty (36 * (data.size / 3)))
+
 /-- The shape that a clipped shape clips, through any number of clips. -/
 def unclipShape : Shape → Shape
   | .clipped _ s => unclipShape s
@@ -280,5 +328,11 @@ def tessellateStroke (origin : Pt) (c : Command) : List UInt32 :=
     match strokeVertices s with
     | [] => []
     | v :: vs => strokeWordsFrom origin v.pos (v.posWords origin) (v :: vs)
+
+/-- `tessellateStroke` as `Words`; a packed envelope is written straight into the bytes, with no list of words. -/
+def tessellateStrokeWords (origin : Pt) (c : Command) : Words :=
+  match unclipShape c.shape with
+  | .packedEnvelope data => packedEnvelopeBytes origin data
+  | _ => Words.ofList (tessellateStroke origin c)
 
 end Inkproof.Gpu

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.30.0]
+
+- `Layer.strokeCut`, `Layer.strokeCutMany` and `Layer.stroke` write a packed envelope's words straight into bytes (`tessellateStrokeWords`), several times faster and without the list of words; the words are unchanged.
+
 ## [0.29.0]
 
 - Draws Scene's `Shape.packedEnvelope` (inkproof-scene 0.35.0), reading its flat array of floats straight into vertex words without building a column per entry.

@@ -170,6 +170,103 @@ theorem packedEnvelopeWords_eq (origin : Pt) (data : FloatArray) :
   simp only [strokeVertices, List.nil_append, List.flatMap_assoc, List.nil_append]
   rfl
 
+theorem foldl_push_data (ws : List UInt32) (w : Words) :
+    (ws.foldl Words.push w).bytes.data.toList = w.bytes.data.toList ++ ws.flatMap le32 := by
+  induction ws generalizing w with
+  | nil => simp
+  | cons n ws ih => simp [ih, Words.bytes_push]
+
+theorem pushPlainVerts_data (w : Words) (vs : List (UInt32 × UInt32)) :
+    (pushPlainVerts w vs).bytes.data.toList = w.bytes.data.toList ++ (plainVertsWords vs).flatMap le32 := by
+  induction vs generalizing w with
+  | nil => simp [pushPlainVerts, plainVertsWords]
+  | cons p vs ih =>
+    have := ih (plainRest.foldl Words.push ((w.push p.1).push p.2))
+    simp only [pushPlainVerts, List.foldl_cons] at this ⊢
+    rw [this, foldl_push_data]
+    simp [plainVertsWords, Words.bytes_push, List.flatMap_append]
+
+theorem join_words (origin : Pt) (a c : Column) :
+    (spanTriangles a.x c.x a.lo c.lo a.hi c.hi).flatMap (plainTriWords origin) =
+      plainVertsWords (joinVerts (columnBits origin a) (columnBits origin c)) := by
+  simp [spanTriangles, plainTriWords, Vtx.words, plainVertsWords, joinVerts, columnBits,
+    plainRest, Vtx.restWords, Vtx.plain]
+
+theorem column_words (origin : Pt) (c : Column) :
+    (spanTriangles c.x c.x c.lo c.lo c.hi c.hi).flatMap (plainTriWords origin) =
+      plainVertsWords (columnVerts (columnBits origin c)) := by
+  simp [spanTriangles, plainTriWords, Vtx.words, plainVertsWords, columnVerts, columnBits,
+    plainRest, Vtx.restWords, Vtx.plain]
+
+theorem pushColumn_data (origin : Pt) (w : Words) (pc : Option Column) (c : Column) :
+    (pushColumn w (pc.map (columnBits origin)) (columnBits origin c)).bytes.data.toList =
+      w.bytes.data.toList ++ ((packedTriangles pc [some c]).flatMap (plainTriWords origin)).flatMap le32 := by
+  cases pc with
+  | none => simp [pushColumn, pushPlainVerts_data, packedTriangles, column_words]
+  | some a => simp [pushColumn, pushPlainVerts_data, packedTriangles, column_words, join_words, List.flatMap_append]
+
+theorem packedEnvelopeBytesFrom_data (origin : Pt) (data : FloatArray) (k : Nat) :
+    ∀ (i : Nat) (pc : Option Column) (w : Words), i + 3 * k ≤ data.size →
+      (packedEnvelopeBytesFrom origin data k i (pc.map (columnBits origin)) w).bytes.data.toList =
+        w.bytes.data.toList ++
+          ((packedTriangles pc (packedColumns ((data.data.toList.drop i).take (3 * k)))).flatMap
+            (plainTriWords origin)).flatMap le32 := by
+  induction k with
+  | zero => intro i pc w _; simp [packedEnvelopeBytesFrom, packedColumns, packedTriangles]
+  | succ k ih =>
+    intro i pc w hk
+    have hsz : data.size = data.data.size := rfl
+    have h : i + 2 < data.size := by omega
+    have hd : (data.data.toList.drop i).take (3 * (k + 1)) =
+        data[i] :: data[i + 1] :: data[i + 2] ::
+          (data.data.toList.drop (i + 3)).take (3 * k) := by
+      have e : data.data.toList.drop i =
+          data[i] :: data[i + 1] :: data[i + 2] :: data.data.toList.drop (i + 3) := by
+        rw [List.drop_eq_getElem_cons (by simp; omega),
+          List.drop_eq_getElem_cons (by simp; omega), List.drop_eq_getElem_cons (by simp; omega)]
+        simp
+        exact ⟨rfl, rfl, rfl⟩
+      rw [e, show 3 * (k + 1) = (3 * k) + 3 by omega]
+      simp
+    rw [hd, packedEnvelopeBytesFrom]
+    simp only [h, ↓reduceDIte]
+    rw [packedColumns_cons]
+    cases hc : Column.ofFloats data[i] data[i + 1] data[i + 2] with
+    | none =>
+      simp only [packedTriangles]
+      exact ih (i + 3) none w (by omega)
+    | some c =>
+      simp only [packedTriangles]
+      have := ih (i + 3) (some c) (pushColumn w (pc.map (columnBits origin)) (columnBits origin c)) (by omega)
+      simp only [Option.map_some] at this
+      rw [this, pushColumn_data]
+      cases pc <;> simp [packedTriangles, List.flatMap_append]
+
+theorem packedColumns_take (l : List Float) :
+    packedColumns (l.take (3 * (l.length / 3))) = packedColumns l := by
+  induction l using packedColumns.induct with
+  | case1 x lo hi rest ih =>
+    have e : 3 * ((x :: lo :: hi :: rest).length / 3) = 3 * (rest.length / 3) + 3 := by
+      simp only [List.length_cons]; omega
+    rw [e, List.take_succ_cons, List.take_succ_cons, List.take_succ_cons, packedColumns_cons,
+      packedColumns_cons, ih]
+  | case2 l h =>
+    match l, h with
+    | [], _ => rfl
+    | [_], _ => simp [packedColumns]
+    | [_, _], _ => simp [packedColumns]
+    | _ :: _ :: _ :: _, h => exact absurd rfl (h _ _ _ _)
+
+theorem packedEnvelopeBytes_data (origin : Pt) (data : FloatArray) :
+    (packedEnvelopeBytes origin data).bytes.data.toList =
+      (packedEnvelopeWords origin data).flatMap le32 := by
+  have := packedEnvelopeBytesFrom_data origin data (data.size / 3) 0 none (Words.empty (36 * (data.size / 3)))
+    (by omega)
+  simp only [Option.map_none] at this
+  rw [packedEnvelopeBytes, this, List.drop_zero, show data.size = data.data.toList.length from (Array.length_toList).symm, packedColumns_take, packedEnvelopeWords, packedEnvelopeWordsFrom_eq]
+  simp [Words.empty]
+  rfl
+
 /-- A command's stroke words are those of its stroke vertices, in order. -/
 theorem tessellateStroke_eq (origin : Pt) (c : Command) :
     tessellateStroke origin c = (strokeVertices c.shape).flatMap (Vtx.words origin) := by
@@ -578,5 +675,19 @@ theorem stripVerticesFrom_val_first (a b : Pt) (rest : List (Item Pt)) :
 theorem stripVerticesFrom_val_val (d a b : Pt) (rest : List (Item Pt)) :
     stripVerticesFrom (some d) (.val a :: .val b :: rest) =
       octagonVertices a (a.dir b) ++ segVertices a b ++ stripVerticesFrom (some (a.dir b)) (.val b :: rest) := rfl
+
+/-- A command's stroke words as bytes are those of `tessellateStroke`. -/
+theorem tessellateStrokeWords_eq (origin : Pt) (c : Command) :
+    tessellateStrokeWords origin c = Words.ofList (tessellateStroke origin c) := by
+  unfold tessellateStrokeWords
+  split
+  · next d h =>
+    have hs : tessellateStroke origin c = packedEnvelopeWords origin d := by simp [tessellateStroke, h]
+    rw [hs]
+    refine Words.mk.injEq _ _ _ _ |>.mpr ?_
+    apply ByteArray.ext
+    apply Array.ext'
+    exact packedEnvelopeBytes_data origin d
+  · rfl
 
 end Inkproof.Gpu

@@ -428,6 +428,22 @@ def main (args : List String) : IO UInt32 :=
       let items : Inkproof.Scene.Command := ⟨0, color, .envelope (Inkproof.Scene.packedItems data)⟩
       let ws := Inkproof.Gpu.tessellateStroke ⟨2, 1⟩ packed
       check (ws == Inkproof.Gpu.tessellateStroke ⟨2, 1⟩ items && ws.length > 0) "words differ"⟩,
+    ⟨"a packed envelope written as bytes is the bytes of its stroke words",
+      let color : Inkproof.Scene.Shading := .flat ⟨0, 0, 0, 255⟩
+      forAll 40 (fun g =>
+        let (n, g) := g.below 40
+        let (cols, g) := Rng.array g n fun g =>
+          let (a, g) := g.below 2000
+          let (b, g) := g.below 2000
+          let (gap, g) := g.oneIn 5
+          ((gap, a.toFloat / 7 - 100, b.toFloat / 13 - 70, (a + b).toFloat / 11), g)
+        let (ox, g) := g.below 50
+        ((cols.toList, ox), g)) fun (cols, ox) =>
+        let data : FloatArray := ⟨(cols.flatMap fun (gap, x, lo, hi) =>
+          if gap then [0.0 / 0.0, 0.0 / 0.0, 0.0 / 0.0] else [x, lo, hi]).toArray⟩
+        let c : Inkproof.Scene.Command := ⟨0, color, .packedEnvelope data⟩
+        let o : Inkproof.Scene.Pt := ⟨Int.ofNat ox, 3⟩
+        check (Inkproof.Gpu.tessellateStrokeWords o c == Words.ofList (Inkproof.Gpu.tessellateStroke o c)) "bytes differ"⟩,
     ⟨"a packed envelope of many columns is tessellated without deep recursion",
       let n := 20000
       let data : FloatArray := ⟨((List.range n).flatMap fun i => [i.toFloat, 0, (i % 9).toFloat + 1]).toArray⟩

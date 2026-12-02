@@ -66,6 +66,21 @@ private def Words.ofListFast (ws : List UInt32) : Words :=
 
 theorem Words.bytes_ofList (ws : List UInt32) : (Words.ofList ws).bytes.data.toList = ws.flatMap le32 := rfl
 
+theorem size_pushLe32 (b : ByteArray) (n : UInt32) : (pushLe32 b n).size = b.size + 4 := by
+  have h := congrArg List.length (pushLe32_data b n)
+  simp only [Array.length_toList, List.length_append, le32_length] at h
+  exact h
+
+/-- No words, with room for `n` of them. -/
+def Words.empty (n : Nat) : Words := ⟨ByteArray.emptyWithCapacity (4 * n), rfl⟩
+
+/-- `w` followed by the word `n`. -/
+def Words.push : Words → UInt32 → Words
+  | ⟨b, h⟩, n => ⟨pushLe32 b n, by rw [size_pushLe32]; omega⟩
+
+theorem Words.bytes_push (w : Words) (n : UInt32) :
+    (w.push n).bytes.data.toList = w.bytes.data.toList ++ le32 n := pushLe32_data w.bytes n
+
 /-- The words of `w`. -/
 def Words.toList (w : Words) : List UInt32 :=
   ((decodeWords w.length w.bytes.data.toList).map Prod.fst).getD []
