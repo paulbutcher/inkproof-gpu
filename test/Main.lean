@@ -444,6 +444,24 @@ def main (args : List String) : IO UInt32 :=
         let c : Inkproof.Scene.Command := ⟨0, color, .packedEnvelope data⟩
         let o : Inkproof.Scene.Pt := ⟨Int.ofNat ox, 3⟩
         check (Inkproof.Gpu.tessellateStrokeWords o c == Words.ofList (Inkproof.Gpu.tessellateStroke o c)) "bytes differ"⟩,
+    ⟨"a column of floats is written as the words of its exact values",
+      let scale (f : Float) (e : Nat) : Float := f * (2 : Float) ^ (e.toFloat - 130)
+      forAll 400 (fun g =>
+        let (k, g) := g.below 4
+        let (a, g) := g.below 4294967296
+        let (b, g) := g.below 4294967296
+        let (e, g) := g.below 200
+        let (neg, g) := g.oneIn 2
+        let bits : Float := Float.ofBits (UInt64.ofNat (a * 4294967296 + b))
+        let m : Float := ((a % 8388608 + 8388608) * 2 + 1).toFloat
+        let f : Float := match k with
+          | 0 => bits
+          | 1 => scale ((a * 2097152 + b % 2097152).toFloat) e
+          | 2 => scale m e
+          | _ => scale (a.toFloat) e
+        ((if neg then -f else f), g)) fun f =>
+        let spec := (Inkproof.Scene.Column.ofFloats f f f).map (Inkproof.Gpu.columnBits ⟨0, 0⟩)
+        check (Inkproof.Gpu.columnBitsOfFloatsFast ⟨0, 0⟩ f f f == spec) s!"{f.toBits}"⟩,
     ⟨"a packed envelope of many columns is tessellated without deep recursion",
       let n := 20000
       let data : FloatArray := ⟨((List.range n).flatMap fun i => [i.toFloat, 0, (i % 9).toFloat + 1]).toArray⟩

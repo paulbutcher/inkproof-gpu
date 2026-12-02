@@ -397,6 +397,9 @@ def Inkproof.Gpu.colourWords : Inkproof.Scene.Color → List UInt32
 theorem Inkproof.Gpu.colourWords_eq : ∀ (c : Inkproof.Scene.Color), Inkproof.Gpu.colourWords c = List.map (fun v => (Float32.ofNat v.toNat / 255).toBits) [c.r, c.g, c.b, c.a]
 theorem Inkproof.Gpu.colourWords_length : ∀ (c : Inkproof.Scene.Color), (Inkproof.Gpu.colourWords c).length = 4
 def Inkproof.Gpu.columnBits : Inkproof.Scene.Pt → Inkproof.Scene.Column → UInt32 × UInt32 × UInt32
+def Inkproof.Gpu.columnBitsOfFloats : Inkproof.Scene.Pt → Float → Float → Float → Option (UInt32 × UInt32 × UInt32)
+def Inkproof.Gpu.columnBitsOfFloatsFast : Inkproof.Scene.Pt → Float → Float → Float → Option (UInt32 × UInt32 × UInt32)
+theorem Inkproof.Gpu.columnBitsOfFloats_eq : ∀ (origin : Inkproof.Scene.Pt) (x lo hi : Float), Inkproof.Gpu.columnBitsOfFloats origin x lo hi = Option.map (Inkproof.Gpu.columnBits origin) (Inkproof.Scene.Column.ofFloats x lo hi)
 def Inkproof.Gpu.columnVerts : UInt32 × UInt32 × UInt32 → List (UInt32 × UInt32)
 theorem Inkproof.Gpu.column_words : ∀ (origin : Inkproof.Scene.Pt) (c : Inkproof.Scene.Column), List.flatMap (Inkproof.Gpu.plainTriWords origin) (Inkproof.Gpu.spanTriangles c.x c.x c.lo c.lo c.hi c.hi) = Inkproof.Gpu.plainVertsWords (Inkproof.Gpu.columnVerts (Inkproof.Gpu.columnBits origin c))
 def Inkproof.Gpu.compile : (Inkproof.Scene.Command → List UInt32) → Inkproof.Gpu.Cache → List Inkproof.Gpu.Tile → Inkproof.Gpu.Cache × List Inkproof.Gpu.Op
@@ -474,6 +477,7 @@ theorem Inkproof.Gpu.envelopeTriangles_val_gap : ∀ (a : Inkproof.Scene.Column)
 theorem Inkproof.Gpu.envelopeTriangles_val_val : ∀ (a c : Inkproof.Scene.Column) (r : List (Inkproof.Scene.Item Inkproof.Scene.Column)), Inkproof.Gpu.envelopeTriangles (Inkproof.Scene.Item.val a :: Inkproof.Scene.Item.val c :: r) = Inkproof.Gpu.spanTriangles a.x a.x a.lo a.lo a.hi a.hi ++ Inkproof.Gpu.spanTriangles a.x c.x a.lo c.lo a.hi c.hi ++ Inkproof.Gpu.envelopeTriangles (Inkproof.Scene.Item.val c :: r)
 theorem Inkproof.Gpu.evalStops_close : ∀ (f : Inkproof.Scene.Color → UInt8), (∀ (a b : Inkproof.Scene.Color) (w : Rat), f (a.lerp b w) = Inkproof.Scene.lerpChannel (f a) (f b) w) → ∀ (rest : List Inkproof.Scene.Stop) (s : Inkproof.Scene.Stop), List.Pairwise (fun x1 x2 => x1.pos < x2.pos) (s :: rest) → ∀ (t : Rat), ↑(f (Inkproof.Scene.evalStops s rest t)).toNat - (↑(f s.color).toNat + Inkproof.Gpu.deltaSum f t s rest) ≤ 1 / 2 ∧ -(1 / 2) ≤ ↑(f (Inkproof.Scene.evalStops s rest t)).toNat - (↑(f s.color).toNat + Inkproof.Gpu.deltaSum f t s rest)
 theorem Inkproof.Gpu.flatMap_le32_length : ∀ (ws : List UInt32), (List.flatMap Inkproof.Gpu.le32 ws).length = 4 * ws.length
+def Inkproof.Gpu.floatBitsFast : Float → Option UInt32
 theorem Inkproof.Gpu.foldl_append_toArray : ∀ (w : Inkproof.Scene.Tri → List UInt32) (ts : List Inkproof.Scene.Tri) (acc : Array UInt32), (List.foldl (fun a t => a ++ (w t).toArray) acc ts).toList = acc.toList ++ List.flatMap w ts
 theorem Inkproof.Gpu.foldl_pushLe32_data : ∀ (ws : List UInt32) (b : ByteArray), (List.foldl Inkproof.Gpu.pushLe32 b ws).data.toList = b.data.toList ++ List.flatMap Inkproof.Gpu.le32 ws
 theorem Inkproof.Gpu.foldl_push_data : ∀ (ws : List UInt32) (w : Inkproof.Gpu.Words), (List.foldl Inkproof.Gpu.Words.push w ws).bytes.data.toList = w.bytes.data.toList ++ List.flatMap Inkproof.Gpu.le32 ws

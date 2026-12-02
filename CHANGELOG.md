@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.31.0]
+
+- `tessellateStrokeWords` and `Layer.strokeCutMany` take a packed envelope's column words straight from the floats, with no rationals, about 12 times faster under Lasm; the words are unchanged.
+
 ## [0.30.0]
 
 - `Layer.strokeCut`, `Layer.strokeCutMany` and `Layer.stroke` write a packed envelope's words straight into bytes (`tessellateStrokeWords`), several times faster and without the list of words; the words are unchanged.

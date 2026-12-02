@@ -205,6 +205,10 @@ theorem pushColumn_data (origin : Pt) (w : Words) (pc : Option Column) (c : Colu
   | none => simp [pushColumn, pushPlainVerts_data, packedTriangles, column_words]
   | some a => simp [pushColumn, pushPlainVerts_data, packedTriangles, column_words, join_words, List.flatMap_append]
 
+/-- The words of a column of floats are those of the column of their exact values. -/
+theorem columnBitsOfFloats_eq (origin : Pt) (x lo hi : Float) :
+    columnBitsOfFloats origin x lo hi = (Column.ofFloats x lo hi).map (columnBits origin) := rfl
+
 theorem packedEnvelopeBytesFrom_data (origin : Pt) (data : FloatArray) (k : Nat) :
     ∀ (i : Nat) (pc : Option Column) (w : Words), i + 3 * k ≤ data.size →
       (packedEnvelopeBytesFrom origin data k i (pc.map (columnBits origin)) w).bytes.data.toList =
@@ -231,12 +235,13 @@ theorem packedEnvelopeBytesFrom_data (origin : Pt) (data : FloatArray) (k : Nat)
     rw [hd, packedEnvelopeBytesFrom]
     simp only [h, ↓reduceDIte]
     rw [packedColumns_cons]
+    rw [columnBitsOfFloats_eq]
     cases hc : Column.ofFloats data[i] data[i + 1] data[i + 2] with
     | none =>
-      simp only [packedTriangles]
+      simp only [Option.map_none, packedTriangles]
       exact ih (i + 3) none w (by omega)
     | some c =>
-      simp only [packedTriangles]
+      simp only [Option.map_some, packedTriangles]
       have := ih (i + 3) (some c) (pushColumn w (pc.map (columnBits origin)) (columnBits origin c)) (by omega)
       simp only [Option.map_some] at this
       rw [this, pushColumn_data]

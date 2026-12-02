@@ -297,17 +297,34 @@ def pushColumn (w : Words) (prev : Option (UInt32 × UInt32 × UInt32)) (b : UIn
   | some a => pushPlainVerts (pushPlainVerts w (joinVerts a b)) (columnVerts b)
   | none => pushPlainVerts w (columnVerts b)
 
+/-- The word of the float `f` as `ratToFloat32` gives it for the exact value of `f`, without going through a rational, when `f` is a zero or between 2^-60 and 2^53 in magnitude: there the numerator is exact in 64 bits, the denominator a power of two the float32 holds, so that the one rounding is the float's own. -/
+def floatBitsFast (f : Float) : Option UInt32 :=
+  if f == 0 then some 0
+  else if 8.673617379884035e-19 ≤ f.abs && f.abs < 9007199254740992.0 then some f.toFloat32.toBits
+  else none
+
+/-- `columnBitsOfFloats`, with no rationals for a column of ordinary floats about the origin `⟨0, 0⟩`. Lean cannot reason about `Float.toFloat32`, so that it computes the same is tested, not proved. -/
+def columnBitsOfFloatsFast (origin : Pt) (x lo hi : Float) : Option (UInt32 × UInt32 × UInt32) :=
+  if origin.x == 0 && origin.y == 0 then
+    match floatBitsFast x, floatBitsFast lo, floatBitsFast hi with
+    | some a, some b, some c => some (a, b, c)
+    | _, _, _ => (Column.ofFloats x lo hi).map (columnBits origin)
+  else (Column.ofFloats x lo hi).map (columnBits origin)
+
+/-- The words of the column whose values are the exact values of the floats, or `none` when one of them is not finite. -/
+@[implemented_by columnBitsOfFloatsFast]
+def columnBitsOfFloats (origin : Pt) (x lo hi : Float) : Option (UInt32 × UInt32 × UInt32) :=
+  (Column.ofFloats x lo hi).map (columnBits origin)
+
 /-- `w` followed by the stroke words of the next `k` triples of `data` from index `i`, as `packedEnvelopeWordsFrom` gives them, written straight into the bytes. -/
 def packedEnvelopeBytesFrom (origin : Pt) (data : FloatArray) :
     Nat → Nat → Option (UInt32 × UInt32 × UInt32) → Words → Words
   | 0, _, _, w => w
   | k + 1, i, prev, w =>
     if h : i + 2 < data.size then
-      match Column.ofFloats data[i] data[i + 1] data[i + 2] with
+      match columnBitsOfFloats origin data[i] data[i + 1] data[i + 2] with
       | none => packedEnvelopeBytesFrom origin data k (i + 3) none w
-      | some c =>
-        let b := columnBits origin c
-        packedEnvelopeBytesFrom origin data k (i + 3) (some b) (pushColumn w prev b)
+      | some b => packedEnvelopeBytesFrom origin data k (i + 3) (some b) (pushColumn w prev b)
     else w
 
 /-- The stroke words of a packed envelope as bytes. -/
